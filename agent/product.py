@@ -36,6 +36,9 @@ def extract_requirements(text):
                 if re.search(r"\b(not|no|never|useless|don't|do not)\b[^.]{0,25}"
                              + pattern, low):
                     continue
+                if re.search(pattern + r"[^.;]{0,25}\b(useless|not needed|"
+                             r"won't work|doesn't work)\b", low):
+                    continue
                 found.append((attribute, value))
     return found
 

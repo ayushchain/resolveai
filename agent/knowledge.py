@@ -47,8 +47,8 @@ PAST_ISSUES = [
      "resolution": "Bank statement cuts off at 18:00 IST; dashboard is "
                    "real-time. Explained to ops, no code change.",
      "class": "config_operational"},
-    {"id": "ISS-104", "title": "Download option for daily collection report",
-     "text": "We need an option to download the daily collection report for audits",
+    {"id": "ISS-104", "title": "Export daily collections for finance tally",
+     "text": "Finance team wants daily collections exported for tally reconciliation in their accounting tool",
      "resolution": "Deferred to Q3 roadmap; dashboard screenshot workaround shared.",
      "class": "feature"},
 ]
