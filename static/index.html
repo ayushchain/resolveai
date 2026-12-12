@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ResolveAI — Autonomous AI Product &amp; Engineering Agent</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>ResolveAI</h1>
+    <p>Autonomous AI Product &amp; Engineering Agent</p>
+  </div>
+  <div class="header-controls">
+    <label>Acting role
+      <select id="role">
+        <option value="requester">requester</option>
+        <option value="stakeholder">stakeholder</option>
+        <option value="engineer">engineer</option>
+        <option value="admin">admin</option>
+      </select>
+    </label>
+    <span id="provider" class="badge"></span>
+    <button id="followupsBtn" class="ghost">Run follow-ups</button>
+    <button id="resetBtn" class="ghost danger">Reset demo</button>
+  </div>
+</header>
+
+<section class="scenarios">
+  <span>Mandatory scenarios:</span>
+  <span id="scenarioButtons"></span>
+</section>
+
+<main>
+  <section class="panel chat-panel">
+    <h2>Conversation</h2>
+    <div id="issuesBar"></div>
+    <div id="chat" class="chat"></div>
+    <div id="suggestions"></div>
+    <form id="chatForm">
+      <input id="chatInput" type="text" autocomplete="off"
+             placeholder="Describe a problem in natural language… e.g. Customers are not receiving WhatsApp messages">
+      <button type="submit">Send</button>
+    </form>
+    <div id="actions"></div>
+  </section>
+
+  <aside>
+    <section class="panel" id="classificationPanel">
+      <h2>Classification</h2>
+      <div id="classification"><p class="muted">No issue selected yet.</p></div>
+    </section>
+    <section class="panel">
+      <h2>Investigation timeline &amp; artifacts</h2>
+      <div id="timeline"><p class="muted">Evidence, hypotheses, PRs and escalations appear here.</p></div>
+    </section>
+    <section class="panel">
+      <h2>PRD &amp; tickets</h2>
+      <div id="prd"><p class="muted">PRD versions, conflicts and engineering tickets appear here.</p></div>
+    </section>
+    <section class="panel">
+      <h2>Ownership: follow-ups</h2>
+      <div id="followups"><p class="muted">Pending approvals, missing-info and status follow-ups.</p></div>
+    </section>
+    <section class="panel">
+      <h2>Audit log <span id="chainBadge" class="badge"></span></h2>
+      <div id="audit"><p class="muted">Append-only, hash-chained decision history.</p></div>
+    </section>
+  </aside>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
