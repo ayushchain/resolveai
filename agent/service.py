@@ -105,7 +105,17 @@ class Service:
 
         slots = json.loads(issue["slots"] or "{}")
         cls = issue["classification"] or "bug"
+        # Which slot did the agent last ask about? If the reply doesn't
+        # match an extraction pattern but is substantive, it is still the
+        # user's answer to that question — accept it rather than re-asking
+        # (the assignment forbids redundant questions).
+        missing_before = conversation.missing_slots(cls, slots)
+        asked_slot = missing_before[0] if missing_before else None
         slots = conversation.extract_slots(message, cls, slots)
+        if (asked_slot and not slots.get(asked_slot)
+                and issue["status"] == "gathering"
+                and len(message.strip()) > 12):
+            slots[asked_slot] = message.strip()
         if any(ch.isdigit() for ch in message):
             slots["quantified"] = True
         self.store.update_issue(issue_id, slots=json.dumps(slots))

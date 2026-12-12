@@ -142,5 +142,23 @@ class AuditAndLlmTest(AgentTestBase):
             del os.environ["LLM_PROVIDER"]
 
 
+class NaturalAnswerTest(unittest.TestCase):
+    """Free-text answers to the asked question must not be re-asked."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.store = Store(os.path.join(self.tmp, "agent.db"))
+        self.svc = Service(self.store,
+                           sandbox_path=os.path.join(self.tmp, "sandbox.db"))
+
+    def test_natural_scope_answer_is_accepted(self):
+        result = self.svc.create_issue(
+            "The collection dashboard is showing incorrect numbers.")
+        issue_id = result["issue"]["issue"]["id"]
+        reply = self.svc.handle_message(
+            issue_id, "Everyone on the collections team is affected")
+        self.assertNotIn("Who is affected", reply["reply"])
+
+
 if __name__ == "__main__":
     unittest.main()

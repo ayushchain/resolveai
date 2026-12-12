@@ -130,7 +130,8 @@ class Tools:
         if strategy not in self.PATCH_STRATEGIES:
             raise ToolError("propose_patch: unknown strategy %r" % strategy)
         path = os.path.join(SANDBOX_DIR, "dashboard.py")
-        original = open(path).read()  # small source file
+        with open(path) as fh:  # small source file
+            original = fh.read()
         patched = original.replace(
             "DAY_BOUNDARY_OFFSET = timedelta(hours=0)",
             "DAY_BOUNDARY_OFFSET = %s" % self.PATCH_STRATEGIES[strategy])

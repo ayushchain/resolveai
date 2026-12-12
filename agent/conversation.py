@@ -78,7 +78,10 @@ def extract_slots(text, cls, existing=None):
 
     set_if_missing("scope", _find(
         r"\b(whole|entire|all|every)\s+(team|agents?|users?|collections team)\b|"
-        r"\bonly me\b|\bmy team\b|\ball agents\b", text))
+        r"\bonly me\b|\bjust me\b|\bmy team\b|\ball agents\b|"
+        r"\beveryone\b|\beverybody\b|\ball of us\b|"
+        r"\b(collections|ops|operations|support) team\b|"
+        r"\bteam (is|are) affected\b|\ball users\b", text))
     set_if_missing("users", _find(
         r"\b(all|about|around)?\s*\d*\s*(collections\s+)?(agents|ops managers|"
         r"managers|team leads|users)\b", text))
