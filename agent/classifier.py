@@ -32,8 +32,9 @@ SIGNALS = {
         (r"\b(existing|current)\b", 0.5),
     ],
     "config_operational": [
-        (r"\b(config|configuration|setting|permission|access|template|"
-         r"approval|window|schedule|timing)\b", 1.5),
+        (r"\b(config|configuration|setting|permission|access)\b", 1.5),
+        (r"\b(template|window|schedule|timing)\b", 1.5),
+        (r"\b(approval|pending approval|not approved)\b", 1.5),
         (r"\b(after \d|before \d|7 pm|19:00)\b", 1.0),
     ],
 }

@@ -1,0 +1,178 @@
+{
+  "classification": {
+    "accuracy": 0.938,
+    "correct": 15,
+    "total": 16,
+    "cases": [
+      {
+        "text": "The collection dashboard is showing incorrect numbers",
+        "expected": "bug",
+        "got": "bug",
+        "ok": true
+      },
+      {
+        "text": "Dashboard is not working since morning",
+        "expected": "bug",
+        "got": "bug",
+        "ok": true
+      },
+      {
+        "text": "Customers are not receiving WhatsApp messages",
+        "expected": "duplicate",
+        "got": "duplicate",
+        "ok": true
+      },
+      {
+        "text": "The dialer is very slow, calls connect after long wait",
+        "expected": "bug",
+        "got": "duplicate",
+        "ok": false
+      },
+      {
+        "text": "We need an option to download reports",
+        "expected": "feature",
+        "got": "feature",
+        "ok": true
+      },
+      {
+        "text": "We need AI to improve agent productivity",
+        "expected": "feature",
+        "got": "feature",
+        "ok": true
+      },
+      {
+        "text": "Add a bulk upload option for customer lists",
+        "expected": "feature",
+        "got": "feature",
+        "ok": true
+      },
+      {
+        "text": "Improve the existing dashboard loading speed",
+        "expected": "enhancement",
+        "got": "enhancement",
+        "ok": true
+      },
+      {
+        "text": "Make the current search faster and better",
+        "expected": "enhancement",
+        "got": "enhancement",
+        "ok": true
+      },
+      {
+        "text": "WhatsApp template approval is pending, messages failing",
+        "expected": "config_operational",
+        "got": "config_operational",
+        "ok": true
+      },
+      {
+        "text": "Agent permission setting is blocking report access",
+        "expected": "config_operational",
+        "got": "config_operational",
+        "ok": true
+      },
+      {
+        "text": "Payment page crashes with an error on submit",
+        "expected": "bug",
+        "got": "bug",
+        "ok": true
+      },
+      {
+        "text": "Collection numbers are not matching the manual total",
+        "expected": "bug",
+        "got": "bug",
+        "ok": true
+      },
+      {
+        "text": "Create a new screen for supervisor approvals",
+        "expected": "feature",
+        "got": "feature",
+        "ok": true
+      },
+      {
+        "text": "Enhance the existing agent scorecard with weekly trends",
+        "expected": "enhancement",
+        "got": "enhancement",
+        "ok": true
+      },
+      {
+        "text": "Calling window timing configuration needs review",
+        "expected": "config_operational",
+        "got": "config_operational",
+        "ok": true
+      }
+    ]
+  },
+  "duplicate_detection": {
+    "precision": 1.0,
+    "cases": [
+      {
+        "text": "Customers are not receiving WhatsApp payment reminder messages",
+        "expected_duplicate": true,
+        "detected": true
+      },
+      {
+        "text": "WhatsApp reminders not reaching customers again",
+        "expected_duplicate": true,
+        "detected": false
+      },
+      {
+        "text": "We need a dark mode for the dashboard",
+        "expected_duplicate": false,
+        "detected": false
+      },
+      {
+        "text": "Salary disbursement file format changed",
+        "expected_duplicate": false,
+        "detected": false
+      }
+    ]
+  },
+  "redundant_questions": {
+    "passed": true,
+    "questions_asked": [
+      "Thanks \u2014 I've logged this. Classified as bug (confidence 0.95). Signals: 'incorrect' (+2.0); 'showing incorrect' (+2.5). Before I act on that \u2014 vague reports lead to wrong fixes. Who is affected \u2014 just you, your team, or everyone?",
+      "Noted (actual: The collection dashboard is showing incorrect numbers, scope: whole collections team, since when: since this morning.). What is the business impact if this stays unresolved?"
+    ]
+  },
+  "scenarios": {
+    "scenario1": {
+      "passed": true,
+      "evidence": "I had enough context, so I investigated before assigning anyone. Root cause found (UTC vs IST day boundary, Rs 12500 dropped). Patch validated by tests; PR created for engineer approval."
+    },
+    "scenario2": {
+      "passed": true,
+      "evidence": "First response challenged vagueness: Thanks \u2014 I've logged this. Classified as feature (confidence 0.78). Signals: 'we need' (+2.0); 'improve' (+1.0). Runner-up: enhancement (score 1.5). Before I ac | PRD v1 drafted after users/impact known."
+    },
+    "scenario3": {
+      "passed": true,
+      "evidence": "Classification history: bug -> config_operational. I had enough context, so I investigated before assigning anyone. Not a bug: intentional BR-1 compliance calling window (09:00-19:00 IST). Reclassified to config/compliance with evidence; no fix attempted; options ticket "
+    },
+    "scenario4": {
+      "passed": true,
+      "evidence": "Approval blocked during conflict=True; after explicit resolution PRD approved, 4 PRD versions preserved, tickets=3."
+    },
+    "scenario5": {
+      "passed": true,
+      "evidence": "Timeline steps: Investigation started | Reproduced the issue | Evidence gathered | Root-cause hypotheses ranked | Fix attempt 1 proposed | Tests FAILED for attempt 1 \u2014 revisiting assumptions | Hypothesis revised | Fix attempt 2 proposed | Tests pass on working copy"
+    }
+  },
+  "llm_guardrail": {
+    "passed": true,
+    "evidence": "Broken LLM output rejected 1 time(s); offline classification 'bug' used."
+  },
+  "feedback_learning": {
+    "passed": true,
+    "evidence": "Before feedback: bug; after human correction: config_operational"
+  },
+  "latency_cost": {
+    "note": "OfflineBrain: no network, zero marginal cost. LLM calls record latency + estimated cost when a key is configured.",
+    "llm_metrics": {
+      "calls": 0,
+      "avg_latency_ms": 0.0,
+      "total_est_cost_usd": 0,
+      "failures": 0,
+      "recent": []
+    },
+    "eval_wall_seconds": 0.35
+  }
+}
