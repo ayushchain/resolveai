@@ -16,9 +16,7 @@ classifications — output is schema-validated and discarded with fallback to th
 offline brain on any invalid response. Latency and estimated cost are tracked
 per call.
 
-> Note: git identity in this repo is set to `Sarwjeet Kumar
-> <sarwjeet.kumar@example.com>` — change it to your real name/email before
-> pushing (`git config user.name "..."`, `git config user.email "..."`).
+**Author:** Ayush Raj — NIT Patna (B.Tech + M.Tech dual degree, CSE)
 
 ## Run it (<5 steps, zero installs — Python 3 standard library only)
 
