@@ -5,7 +5,7 @@ Measures whether the AI is making the right decisions:
  1. Classification accuracy on a labelled set (incl. tricky cases)
  2. Duplicate-detection precision
  3. Redundant-question check (answered slots are never re-asked)
- 4. The 5 mandatory scenarios end-to-end (real sandbox evidence)
+ 4. The 5 demo scenarios end-to-end (real sandbox evidence)
  5. Wrong-LLM-output guardrail (deliberately broken mock provider)
  6. Feedback learning (human correction changes future classification)
  7. Latency / estimated-cost summary
@@ -254,7 +254,7 @@ def main():
              "- Feedback learning: **%s** — %s"
              % ("PASS" if results["feedback_learning"]["passed"] else "FAIL",
                 results["feedback_learning"]["evidence"]),
-             "", "## Mandatory scenarios", ""]
+             "", "## Demo scenarios", ""]
     for name, res in results["scenarios"].items():
         lines.append("- **%s: %s** — %s"
                      % (name, "PASS" if res["passed"] else "FAIL",

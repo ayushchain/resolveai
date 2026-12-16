@@ -108,7 +108,7 @@ class Service:
         # Which slot did the agent last ask about? If the reply doesn't
         # match an extraction pattern but is substantive, it is still the
         # user's answer to that question — accept it rather than re-asking
-        # (the assignment forbids redundant questions).
+        # (redundant questions waste the user's time).
         missing_before = conversation.missing_slots(cls, slots)
         asked_slot = missing_before[0] if missing_before else None
         slots = conversation.extract_slots(message, cls, slots)

@@ -1,6 +1,6 @@
 """Collections dashboard aggregation.
 
-KNOWN SEEDED BUG (for the assignment demo): the dashboard day boundary uses
+KNOWN SEEDED BUG (seeded for the demo): the dashboard day boundary uses
 UTC instead of the business timezone (Asia/Kolkata, IST = UTC+5:30), so
 payments made between 00:00 and 05:30 IST are attributed to the previous
 day and "today's collections" under-reports in the evening.
