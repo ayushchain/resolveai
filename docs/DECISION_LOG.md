@@ -5,9 +5,9 @@ Approaches considered, rejected and implemented — with reasoning.
 ## 1. Stack: Python standard library only
 - **Considered:** FastAPI + React; Node/Express; LangChain-style agent framework.
 - **Chosen:** Python 3 stdlib (`http.server`, `sqlite3`, `urllib`, `unittest`)
-  + vanilla JS. Zero pip installs means the evaluator can run it anywhere with
+  + vanilla JS. Zero pip installs means anyone can run it anywhere with
   one command, and every line is explainable in a live discussion. The
-  assignment says "how you solve the problem, not how many frameworks".
+  focus is how the problem is solved, not how many frameworks are used.
 - **Trade-off:** hand-rolled routing/ORM; acceptable at this scale.
 
 ## 2. Brain: deterministic OfflineBrain + optional LLM proposals
@@ -44,8 +44,8 @@ Approaches considered, rejected and implemented — with reasoning.
 - **Chosen:** the scenario arms a wrong first patch (+5h instead of +5:30).
   The test failure is real, the hypothesis revision is real, the recovery is
   real — and the injection is disclosed in the audit log, UI timeline and
-  docs. Evaluators "may deliberately introduce failures"; this is the same
-  mechanism, owned openly.
+  docs. Deliberately introduced failures are handled the same way,
+  owned openly.
 
 ## 6. PRDs: versioned, decisions carried forward, conflicts block approval
 - **Considered:** editing one PRD document in place; last-writer-wins.

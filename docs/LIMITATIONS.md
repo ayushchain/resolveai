@@ -36,18 +36,18 @@ Honest list — what this system does **not** do, and why.
    button), not by a background scheduler or notifications channel.
 9. **LLM cost figures are estimates** (chars/4 token approximation, list
    prices in `agent/llm.py`), suitable for cost awareness, not billing.
-10. **Single-process SQLite state.** Fine for demo/evaluation; production
+10. **Single-process SQLite state.** Fine for demo use; production
     would need a real database, queueing for long investigations, and
     per-tenant isolation.
 
-## Implemented vs not (assignment §7: communicate clearly)
+## Implemented vs not
 
 Implemented end-to-end: requirement gathering, classification +
 reclassification, bug investigation with tools/evidence/hypotheses/patch/
 tests/PR/escalation, PRD generation + versioning + conflict handling +
 approval + tickets, ownership/follow-ups/validation/reopen, knowledge base
 + duplicate detection + feedback learning, RBAC, audit chain, eval
-framework, optional LLM with guardrail, all 5 mandatory scenarios.
+framework, optional LLM with guardrail, all 5 demo scenarios.
 
 Not implemented (deliberately, per above): real third-party integrations,
 general-purpose code repair, embedding search, background scheduler,

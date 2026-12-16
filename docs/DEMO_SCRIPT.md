@@ -1,4 +1,4 @@
-# Demonstration video script (target: 4–5 minutes)
+# Walkthrough script (4–5 minutes)
 
 Record at 1080p, browser full-screen. Before recording: `python3 server.py`,
 open http://localhost:8000, click **Reset demo** for a clean state.

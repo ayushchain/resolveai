@@ -24,7 +24,7 @@ per call.
 python3 server.py          # -> http://localhost:8000
 ```
 
-That's it. Open the URL, click a mandatory-scenario button (or type a problem),
+That's it. Open the URL, click a scenario button (or type a problem),
 answer the agent's questions (suggestion chips help), switch roles to approve
 PRDs/PRs, and watch classification, investigation evidence, PRD versions,
 follow-ups and the audit log update live.
@@ -43,9 +43,9 @@ seeded sandbox bug by design** — that failing test is what the agent's fix is
 validated against on a working copy (it passes after the patch). All other
 tests pass; see `eval/RESULTS.md` for measured numbers.
 
-## How the assignment maps to this implementation
+## How it works
 
-| Assignment | Implementation |
+| Capability | Implementation |
 |---|---|
 | A. Requirement gathering | `agent/conversation.py` — slot extraction from whatever the user volunteers, dynamic next-question choice, vagueness challenged, answered slots never re-asked, sufficiency check before acting |
 | B. Classification | `agent/classifier.py` — bug / feature / enhancement / config-operational / duplicate with signals, confidence, runner-up; re-classification on new evidence (Scenario 3) |
@@ -56,7 +56,7 @@ tests pass; see `eval/RESULTS.md` for measured numbers.
 | Technical expectations | Persistent SQLite state across conversations, tool calling with contracts, RBAC (`agent/rbac.py`), human-in-the-loop approvals, failure handling + LLM guardrail, eval framework, latency/cost tracking |
 | Sandbox sample app | `sandbox/` — mini collections platform: seeded UTC-vs-IST dashboard bug, compliance calling window, WhatsApp template failure, no report download |
 
-### The 5 mandatory scenarios
+### Demo scenarios
 
 Use the scenario buttons in the UI (they seed the conversation; the agent does
 the real work):
