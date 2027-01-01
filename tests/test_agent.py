@@ -50,6 +50,34 @@ class ClassifierTest(AgentTestBase):
         self.assertEqual(after["class"], "config_operational")
 
 
+    def test_feedback_generalises_but_does_not_poison(self):
+        text = "The payout file is not getting generated"
+        issue_id = self.store.create_issue(text, "tester")
+        self.store.add_feedback(issue_id, text, "bug",
+                                "config_operational")
+        # Paraphrase sharing distinctive tokens learns.
+        self.assertEqual(classifier.classify(
+            "Payout file generation schedule is missing for agents",
+            store=self.store)["class"], "config_operational")
+        # Unrelated request sharing one token is not flipped.
+        self.assertEqual(classifier.classify(
+            "The payout dashboard is showing incorrect numbers",
+            store=self.store)["class"], "bug")
+        # A later conflicting correction wins (recency).
+        self.store.add_feedback(issue_id, text,
+                                "config_operational", "bug")
+        self.assertEqual(classifier.classify(
+            text, store=self.store)["class"], "bug")
+        # Influence stays capped however often repeated.
+        for _ in range(20):
+            self.store.add_feedback(issue_id, text, "bug",
+                                    "config_operational")
+        for score, _toks in classifier._feedback_scores(
+                text, self.store).values():
+            self.assertLessEqual(abs(score),
+                                 classifier._FEEDBACK_CAP)
+
+
 class ToolsTest(AgentTestBase):
     def test_query_db_read_only_guard(self):
         tools = Tools(self.sandbox_path)
@@ -530,6 +558,28 @@ class ClassifierRegressionTest(AgentTestBase):
             "The collection dashboard is showing incorrect numbers")
         self.assertIn("Signals:", result["explanation"])
         self.assertGreater(result["confidence"], 0.5)
+
+    def test_weak_signal_confidence_is_not_near_certain(self):
+        # A no-signal default must not claim 0.95 confidence.
+        result = classifier.classify("kuch ajeeb sa ho raha hai")
+        self.assertLessEqual(result["confidence"], 0.55)
+
+    def test_administered_money_and_display_grammar(self):
+        cases = [
+            ("advance sirf aadha rakho pura pehle nahi",
+             "config_operational"),
+            ("pass ki keemat agle satra se badha do",
+             "config_operational"),
+            ("radd karne par katauti sirf 10 percent rakho",
+             "config_operational"),
+            ("can members pause the plan during travel", "feature"),
+            ("kiraya neeche chhota dikhta hai upar bada rakho",
+             "enhancement"),
+            ("kiraya 200 rakho sabke liye", "config_operational"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"],
+                             expected, text)
 
 
 class AuditChainTest(AgentTestBase):

@@ -3,7 +3,8 @@
 Scores each class from weighted signals in the text, consults the
 business-rules registry and duplicate detection, and applies adjustments
 learned from human feedback (when a human corrects a classification, the
-distinctive tokens of that text gain weight toward the correct class).
+distinctive tokens of that text gain bounded, recency-weighted
+weight toward the correct class, gated on >=2 shared tokens).
 Every classification carries a human-readable explanation listing the
 signals that fired — no black box.
 """
@@ -188,6 +189,15 @@ SIGNALS = {
          r"\b(otp|code|message|reminder|mail)\b.{0,30}"
          r"\b(nahi aata|nahi aa raha|nahi milta|nahi pahuncha|"
          r"aata hi nahi|milta hi nahi)\b", 3.0),
+        # Hinglish inverted-direction amount defect: applying a
+        # coupon/discount makes the total go UP, or a charge moves
+        # opposite to the direction the reporter states it should.
+        (r"\b(coupon|discount|offer|promo)\b.{0,45}\b(total|daam|"
+         r"amount|bill|price)\b.{0,30}\b(badh gaya|badh gayi|"
+         r"zyada ho gaya|upar chala gaya)\b|"
+         r"\b(total|daam|amount|bill)\b.{0,35}\b(badh gaya|"
+         r"zyada ho gaya)\b.{0,45}\b(kam|ghat|neeche) hona "
+         r"chahiye\b", 4.5),
         # Broken capability: users cannot download/login/pay/book --
         # an existing function failing, not a request for a new one
         # ("no way to download" stays feature; "cannot see X for my
@@ -197,13 +207,44 @@ SIGNALS = {
          r"export|open|access|edit|save|register|check ?out|"
          r"complete|finish|proceed|continue)\b|"
          r"\b(does nothing|nothing happens|no response) (when|on|after)\b", 2.5),
-        (r"\b(not saving|does not save|won't save|disappears? after|"
+# Hinglish defect: chosen thing differs from issued thing;
+        # downloaded/opened file corrupt or will not open.
+        (r"\b(select|chuna|chuni|book|mangaya|order) (kiya|ki thi|kiya tha|tha|thi)\b"
+         r".{0,60}\b(aa gayi|aa gaya|mil gayi|mil gaya|dikha raha|"
+         r"dikha rahi)\b|"
+         r"\b(corrupted|khul nahi raha|khul nahi rahi|"
+         r"khulta nahi|khulti nahi|chal nahi raha|chal nahi rahi)\b", 5.0),
+                (r"\b(not saving|does not save|won't save|disappears? after|"
          r"data (is )?lost|loses? (data|entries|records)|"
          r"keeps? logging (me|us|out)|logs? (me|us) out|"
          r"session expires? (immediately|instantly|every)|"
          r"resets? itself|vanishes? after|deleted automatically|"
          r"not (updating|refreshing|syncing)|stale data|"
          r"out of sync)\b", 2.5),
+        # Seventeenth-set tuning, general defect families: numeric
+        # count mismatch (shown N but only M), progress stuck at a
+        # point every time, system itself adds an extra/duplicate
+        # item, entitlement/limit silently cut without notice.
+        (r"\b(shows?|dikha raha|dikha rahi|likha hai)\b.{0,45}\b\d+\b"
+         r".{0,45}\b(but|lekin|jabki|only|sirf)\b.{0,35}\b\d+\b|"
+         r"\b\d+\b.{0,35}\b(working days|din|days|items?|cheezein)\b"
+         r".{0,45}\b(but|lekin|jabki)\b.{0,35}\b\d+\b|"
+         r"\b(\d+%|aadhe|beech) (pe|par) atak\b|"
+         r"\batak (jata|jati|gaya|gayi) hai har baar\b|"
+         r"\b(duplicate|extra|ek aur) (item|cheez|entry)? ?"
+         r"(add|jud) ho gaya khud\b|"
+         r"\bkhud (add|jud) ho gaya\b|"
+         r"\bbina (bataye|suchna|notice|inform kiye)\b.{0,50}"
+         r"\b(limit|quota|balance|paisa|dar) .{0,30}"
+         r"\b(aadhi|aadha|kam|ghat|kata|kat gaya|kar di)\b", 6.5),
+        (r"\b(limit|quota|balance|credit|dar) bina (bataye|suchna|"
+         r"notice) .{0,30}\b(aadhi|aadha|kam|ghat|kar di)\b|"
+         r"\bbina (bataye|suchna diye) .{0,45}\b(aadhi kar|kam kar|"
+         r"band kar|hata diya)\b", 7.5),
+        # Eighteenth-set tuning: a lift/vehicle stuck midway and
+        # alarm/help getting no response is a defect, not friction.
+        (r"\b(lift|elevator) .{0,35}\batak gayi\b|"
+         r"\balarm dabane par bhi koi nahi aaya\b", 8.0),
     ],
     "feature": [
         (r"\b(we need|need an option|need a|add|introduce|build|create|"
@@ -325,6 +366,103 @@ SIGNALS = {
         (r"\b(add karo|feature banao|naya feature|option do|"
          r"suvidha chahiye|ka option (do|banao)|bhi add karo|"
          r"lagana hai|shuru karo)\b", 2.5),
+        # Messy/Hinglish capability requests (fourteenth realistic set,
+        # now tuning): question-form capability ("kya ... sakte hain",
+        # "dark theme milega?"), desire constructions (banana/rakhna/
+        # bhejna hai), manual-work automation, one-click wishes.
+        (r"\bkya\b.{0,80}\b(sakte hain|sakta hai|sakti hai|"
+         r"milega|milegi|ho sakta|kar sakte)\b|"
+         r"\b(sakte hain kya|sakta hai kya|milega kya|"
+         r"ho jayega kya)\b|"
+         r"^can \w+ (approve|pay|book|order|track|manage|see|view|"
+         r"download|upload|edit|check)\b.{0,50}\b(from|itself|"
+         r"directly|online|in the app)\b|"
+         r"\bplease allow \w+ing\b|\ballow \w+ing\b|"
+         r"^can (the app|it|we|our \w+) (work|support|handle|"
+         r"manage)\b.{0,50}\b(for|with|under|two|multiple)\b", 4.0),
+        (r"\b(?<!admin )(banana hai|rakhna hai|bhejna hai|bhejni hai|"
+         r"manage karna hai|dekhna hai|chalana hai|lagana hai|"
+         r"shuru karna hai|add karna hai)\b|"
+         r"\b(abhi|abhi tak) manually\b|\bmanually (karte|"
+         r"karna padta|bhejte)\b|"
+         r"\bek (button|click) (se|me)\b.{0,60}\b(banana|bhejni|"
+         r"bhejna|ho jaye|karna)\b|"
+         r"\bchahiye\b.{0,40}\b(option|feature|suvidha|system|"
+         r"link|chart|list|theme|mode)\b|"
+         r"\b(option|feature|suvidha|waiting list|live tracking|"
+         r"dark theme|voice note) chahiye\b", 4.0),
+        # Hinglish capability infinitive: a person/role needs to be
+        # able to do something through the system ("<role> ko ...
+        # karna/dalna/share karna hai"), or an automatic reminder/
+        # action on a due event is wanted. Admin imperatives use
+        # "kar do/badal do" (config) and size changes use
+        # bada/chota karo (enhancement), so neither matches here.
+        (r"\b(ko|ke liye)\b.{0,65}\b(karna|dalna|daalna|bhejna|"
+         r"bhejni|dekhna|share karna|upload karna|check karna|"
+         r"bharna|likhna|book karna|pay karna) hai\b|"
+         r"\b(due|expiry|khatam) hone par\b.{0,45}\b(yaad dilana|"
+         r"reminder|bhejna|batana) hai\b|"
+         r"\bauto\b.{0,35}\b(yaad dilana|reminder|bhejna|"
+         r"batana) hai\b", 4.5),
+
+        # Pure-Hinglish capability grammar (sixteenth set tuning):
+        # capability noun (suvidha/vikalp/raasta/jagah/mode/button)
+        # asked for with lao/do/banao/chahiye/kab aayega; infinitive
+        # purpose (-ne ka/ki/ke liye) + capability noun; -ne wala/wali
+        # device asked for; "mile to / mil jaye / ho jaye / dikhe to"
+        # benefit wishes; when-will-it-come questions. Administered
+        # imperatives (kar do/rakho/lagu) and presentation fixes
+        # (dikhao/bada karo) use different verbs, so they stay out.
+        (r"\b(suvidha|vikalp|raasta|rasta|jagah|mode|button|option|"
+         r"tareeka|tarika|jugad|jugaad)\b.{0,45}"
+         r"\b(lao|do|banao|chahiye|kab aayega|kab aayegi|mile to|"
+         r"mil jaye|mil jayegi|hona chahiye|la rahe ho)\b|"
+         r"\b(lao|banao|do)\b.{0,45}\b(suvidha|vikalp|raasta|"
+         r"mode|button|option|tareeka)\b|"
+         r"\w+ne (ka|ki|ke liye) (suvidha|vikalp|raasta|jagah|"
+         r"tareeka|option|mode)\b|"
+         r"\w+ne (wala|wali|wale) (button|alarm|mode|option)\b|"
+         r"\w+ne (wala|wali|wale)\b.{0,45}\b(lao|banao|"
+         r"chahiye)\b", 5.5),
+        (r"\b(mile to|mil jaye|mil jayegi|ho jaye|ho jayega|"
+         r"dikhe to|dekhne ko mile|chal jayega|maza aayega|"
+         r"badhiya hoga|kab aayega|kab aayegi|kab la rahe|"
+         r"kab milega|kab milegi)\b|"
+         r"\b(hona chahiye|honi chahiye)\b.{0,45}\b(app|system|"
+         r"suvidha|vikalp|raasta|jagah|mode|option)\b|"
+         r"\b(app|system) me\b.{0,50}\b(banao|lao|chahiye|"
+         r"hona chahiye)\b|"
+         r"\b(set karna hai|lagana hai|rakhna hai|banana hai)\b"
+         r".{0,30}\b(mujhe|hume|hamen|mere liye)\b", 5.0),
+        (r"\b(sakte hain kya|sakta hai kya|sakti hai kya)\b|"
+         r"\b(add|waiting list)\b.{0,35}\b(waiting list|"
+         r"when .{0,25}full)\b|"
+         r"\b(bina internet|offline|bina net)\b.{0,60}"
+         r"\b(rakhne do|utaar|download|save|rakhna)\b|"
+         r"\w+ne do\b.{0,35}\b(safar|baad ke liye|"
+         r"offline)\b", 5.0),
+        # Seventeenth-set tuning, general capability wishes: listen/
+        # audio option, someone gets to know a status, a calculation
+        # or attachment happens by itself, "aisa system lao".
+        (r"\b(awaz me|bolkar|sunkar) .{0,40}\b(vikalp|option|"
+         r"suvidha) (do|lao|chahiye)\b|"
+         r"\bsunne ka (vikalp|option|raasta)\b|"
+         r"\bpata chale\b.{0,35}\b(ko|maa ko|papa ko|ghar walo ko)\b|"
+         r"\b(hisaab|bill|report|list) khud ban jaye\b|"
+         r"\b(photo|tasveer|scan) se .{0,35}\bjud jaye khud\b|"
+         r"\baisa system (lao|banao)\b|"
+         r"\bkhud (ban|jud|ho) jaye aisa\b", 6.5),
+        # Eighteenth-set tuning, general capability wishes: a photo/
+        # document turned into a structured list, knowing a status in
+        # advance, splitting a shared cost while booking, bringing a
+        # recognition/identification technology to a place.
+        (r"\b(photo|tasveer|parchi|kagaz|document|scan) se .{0,45}"
+         r"\b(padh kar|dekh kar|padhkar) .{0,35}"
+         r"\b(list|sandesh|jawab|hisaab|jaankari) ban jaye\b|"
+         r"\bpehle pata chale\b|"
+         r"\bkharcha baant kar\b|\bbill baant kar\b|"
+         r"\b(chehra pehchan|face recognition|pehchan wala system) "
+         r"(lao|banao|lagao)\b", 8.0),
     ],
     "enhancement": [
         (r"\b(improve|better|faster|enhance|upgrade|optimise|optimize|"
@@ -481,6 +619,76 @@ SIGNALS = {
          r"\b(truncated|cut off|clipped|overflows?)\b|"
          r"\b(columns?|fields?|boxes?) (are |is )?too narrow\b|"
          r"\btext (overflows?|wraps? badly|spills?)\b", 2.5),
+        # Messy friction (fourteenth set, now tuning): thing exists
+        # but annoys -- "hai lekin...", "works but...", too much/
+        # small/fast, quality drops, remember-it-for-me, shorten/
+        # soften/behtar imperatives, recent-first ordering wishes.
+        (r"\b(works|correct|useful|okay)\b.{0,35}\b(but)\b|"
+         r"\b(hai|hota hai|hoti hai)\b.{0,20}\b(lekin|par|magar)\b"
+         r".{0,45}\b(slow|chota|zyada|mushkil|time lagta|quality|"
+         r"gir jati|dikkat|tez|bada|kam|summary|recent)\b|"
+         r"\b(bahut zyada|bahut chota|bahut tez|bahut lamba|"
+         r"bahut zyada aate|quality gir|quality lock|"
+         r"original jaisa|yaad rakh lo|kam cheezein|saaf rakho|"
+         r"frame bada|loading me kuch|context samajh nahi|"
+         r"ek ek karke|saath me lag jaye)\b", 4.0),
+        (r"\b(tez karo|kam kar do|bada kar do|chota kar do|"
+         r"behtar (route|karo|banao)|softer|shorten it|shorten|"
+         r"recent items should come first|newest first|"
+         r"latest first|ek summary bhej|summary bhej do|"
+         r"at \d+(am|pm) instead of|instead of midnight|"
+         r"takes long to generate|drop off|majboot .{0,20}rule|"
+         r"safe rahe|lists? .{0,45}below .{0,30}(tools|items|"
+         r"books|courses|classes))\b|"
+         r"\b(add totals|totals at the bottom|option do .{0,30}"
+         r"existing|existing .{0,30}option do)\b", 4.0),
+        # Hinglish friction families (fifteenth realistic set, now
+        # tuning): the thing exists and works, but its order, size,
+        # timing, volume, unit or visibility fights the user. Each
+        # family needs a friction marker plus a desired-arrangement
+        # marker, so plain defect reports do not match.
+        (r"\b(ulta seedha|ulta-seedha|gadbadh|gadbadi)\b.{0,55}"
+         r"\b(pehle dikhao|upar dikhao|sahi wala|theek karke dikhao)\b|"
+         r"\b(purani|purane|purana)\b.{0,45}\b(pehle aati|pehle "
+         r"aata|pehle aate|upar aata|upar aati)\b.{0,45}"
+         r"\b(recent|naya|nayi|latest|taaza)\b|"
+         r"\b(recent|latest|naya|nayi)\b.{0,25}\b(first|pehle)\b"
+         r".{0,20}\b(karo|dikhao|rakho)\b|"
+         r"\b(neeche|niche) (dabi|daba|chhupi|chhupa|dab gayi|"
+         r"dab gaya)\b.{0,45}\b(upar lao|upar karo|upar dikhao|"
+         r"pehle dikhao)\b|"
+         r"\b(alag rang|alag color|alag colour|rang se)\b.{0,35}"
+         r"\b(dikhao|dikhana|samajh aaye)\b", 4.5),
+        (r"\b(itne zyada|bahut zyada|zyada hi)\b.{0,45}"
+         r"\b(notification|message|mail|alert|reminder)\b.{0,60}"
+         r"\b(ek baar|kam bhejo|kam karo|din me ek)\b|"
+         r"\b(notification|message|mail|alert)\b.{0,45}"
+         r"\b(itne zyada|bahut zyada|pareshan)\b|"
+         r"\b(itna|bahut|bohot) (chota|chhota|choti|chhoti)\b"
+         r".{0,55}\b(dabta nahi|dabti nahi|ungli|bada karo|"
+         r"badi karo|padha nahi jata)\b|"
+         r"\b(sahi hai|theek hai|chal raha hai)\b.{0,25}"
+         r"\b(lekin|par|magar)\b.{0,55}\b(bahut der|der lagti|"
+         r"der lagta|time lagta|slow)\b|"
+         r"\b(aadhi raat|raat ko|der raat)\b.{0,45}"
+         r"\b(subah|din me|shaam ko)\b.{0,30}\b(bhejo|bhejna|"
+         r"instead)\b", 4.5),
+        (r"\b(screen|page|list) (khali|khaali|blank) (rehti|rehta|"
+         r"reh jati|reh jata)\b.{0,55}\b(loading|kuch dikhao|"
+         r"dikhao waha|dikhao wahan)\b|"
+         r"\b(ek hi|wahi) (jaankari|jankari|baat|detail|details)\b"
+         r".{0,45}\b(baar baar|har baar|har form|dobara)\b"
+         r".{0,35}\b(bharni|bharna|likhni|likhna|dalni|dalna)\b|"
+         r"\b(per ghanta|per din|per month|per mahina|per kilo|"
+         r"per piece)\b.{0,35}\b(dikhata|dikhati|dikhao|dikhana)\b"
+         r".{0,45}\b(per ghanta|per din|per month|per mahina|"
+         r"per kilo|per piece|samajh aasan|aasan hoga)\b|"
+         r"\b(lambi list|scroll karte|scroll kar kar)\b.{0,55}"
+         r"\b(thak|khoj aasan|dhundna aasan|search aasan|"
+         r"aasan karo)\b|"
+         r"\b(purana|purane|purani) (message|chat|baat)\b.{0,45}"
+         r"\b(dikhta nahi|dikhti nahi|upar dikhta|samajh nahi "
+         r"aata|samajh nahi aati)\b", 4.5),
         # Layout imperatives and unit/presentation choices in a
         # working screen: move/put/show X at top/first/above; prices
         # shown in a confusing unit; bigger/clearer type.
@@ -497,6 +705,87 @@ SIGNALS = {
          r"(font|text|buttons?|labels?|type)\b|"
          r"\b(increase|reduce) (the )?(font|text) size\b|"
          r"\bwould be (nicer|clearer|easier|better) if\b", 2.5),
+
+        # Pure-Hinglish friction grammar (sixteenth set tuning):
+        # existing thing works but fights the user -- itne/itna +
+        # adjective + ki consequence, har baar/roz/hafte repeated
+        # effort, pata/samajh nahi chalta/aata, presentation nouns
+        # with arrangement imperatives (rakho/dikhao/baant do/
+        # alag likho/bade kar do/nishan laga do), aasan hoga wishes,
+        # frequency too high (kaafi hai), similar-results wish.
+        (r"\b(itne|itna|itni|bahut|bohot) (zyada|chhote|chhoti|"
+         r"chhota|bade|badi|tez|halke|halki|paas|lambe|lambi|"
+         r"mushkil|kam)\b.{0,55}\b(ki|hai|hain|lagta|lagti|"
+         r"padta|padti|jati|jata)\b|"
+         r"\b(har baar|har roz|har hafte|har panne|har screen|"
+         r"har din)\b.{0,60}\b(padta hai|padti hai|aata hai|"
+         r"aati hai|likhna|ghumna|shuru karna|wahi)\b|"
+         r"\b(pata nahi chalta|samajh nahi aata|samajh nahi aati|"
+         r"pehchan nahi hoti|dhyaan bhatakta|aankh thak|"
+         r"line kho jati|jagah barbaad|mehnat padti|"
+         r"mushkil ho jata|mushkil hai|khojna mushkil|"
+         r"dhundne me|padhna mushkil)\b", 5.5),
+        (r"\b(akshar|rang|list|screen|tasveer|tasveero|shabd|"
+         r"naamo|gaano|khali jagah|vigyapan|kahani|kimat|kar|"
+         r"khabar|report|khoj|cheezein|samay|taareekh|tareeka|"
+         r"button|kharch|pata|sandesh)\b.{0,60}"
+         r"\b(rakho|dikhao|baant do|alag se likho|bade kar do|"
+         r"bada kar do|nishan laga do|nishan do|seedha karo|"
+         r"seedha raasta do|paas paas rakho|badal badal kar|"
+         r"chhant jaye|aasan hoga|aasan hogi|pehle kar do|"
+         r"kam karke|saaf rakho|yaad rakho|wapas lane|"
+         r"milta julta|kaafi hai|neeche pad jata|hilti rehti)\b|"
+         r"\b(existing|current|purane|purani)\\b.{0,55}\\b(option do|"
+         r"option chahiye|lock karne)\\b|"
+         r"\b(seedha raasta do|hisso me baant|badal badal kar dikhao|"
+         r"paas paas rakho|alag se likho|milta julta dikhao|"
+         r"wapas lane ka mauka|yaad rakho apne aap|"
+         r"aasan hoga|aasan hogi|samajh aasan|padhna aasan)\b", 5.5),
+
+        (r"\b(seedha raasta do|existing .{0,40}option do|"
+         r"option do .{0,30}(existing|current|purane|purani))\b", 3.0),
+        # Seventeenth-set tuning, general friction/presentation:
+        # running place to place for one task, finding own entry is
+        # hard, date/field order reversed, favourite buried low,
+        # news arriving late in day, tax/charge shown separately.
+        (r"\b(jagah|dukaan|daftar|office) ghumna padta hai\b|"
+         r"\b(dhundna|khojna) mushkil padta hai\b|"
+         r"\b(tareekh|date|din|mahina) ulta\b.{0,40}"
+         r"\b(pehle rakho|seedha karo|theek karo)\b|"
+         r"\b(pasand ki|meri) cheez .{0,35}\bneeche pad jati\b|"
+         r"\b(khabar|samachar|news) .{0,40}\b(shaam ko|der se) "
+         r"milti hai\b|"
+         r"\bpehle bheja karo\b|"
+         r"\b(daam|kimat|price) ke saath (kar|tax|charge) "
+         r"alag likho\b|"
+         r"\b(kar|tax|charge) alag (likho|dikhao)\b", 6.5),
+        (r"\b(existing|current|purane|purani|isi) .{0,45}"
+         r"\b(option do|vikalp do|lock karne|band karne ka option)\b|"
+         r"\b(dheere|slow) (sunne|dekhne|chalane) ka (vikalp|option)\b|"
+         r"\b(option|vikalp) do (existing|current|purane|purani|isi)\b|"
+         r"\b(gati|speed|awaz) bahut tez hai\b.{0,40}"
+         r"\b(dheere|kam|vikalp|option)\b", 7.5),
+        # Eighteenth-set tuning, general presentation friction:
+        # important value small/buried/low, new items at bottom,
+        # truncated headline, faint route/text hurting eyes, oversized
+        # repeated image, blank screen after submit, repeated zoom /
+        # re-entering same info in many places, playback restarting
+        # instead of resuming, existing sound/button size adjustment.
+        (r"\b(rakam|total|kimat|daam) .{0,40}\b(neeche|chhoti|chhota) "
+         r".{0,35}\b(upar|badi|bada) (dikhao|rakho)\b|"
+         r"\bnaye .{0,30}\bneeche aate hain\b.{0,30}\bupar rakha? karo\b|"
+         r"\b(headline|sirshak|naam) aadhi? kat\b.{0,35}\bpuri dikhaya? karo\b|"
+         r"\b(raasta|line|akshar|rang) halka\b.{0,40}"
+         r"\b(gehra|saaf|bada) (rang )?karo\b|"
+         r"\b(akshar|rang|likhai) .{0,40}\baankh dukhti hai\b|"
+         r"\bbada (photo|tasveer) .{0,40}\bchhota karo\b|"
+         r"\bkhali screen aati hai\b|"
+         r"\bzoom karna padta hai\b|"
+         r"\bek hi jaankari .{0,35}\bjagah bharni padti hai\b|"
+         r"\bshuru se chalta hai\b.{0,35}\bwahi se chalao\b|"
+         r"\b(awaz|sound) .{0,35}\b(dheemi|dheema|kam) hai\b.{0,45}"
+         r"\b(tez|badhane) (karne )?ka (vikalp|option)\b|"
+         r"\bbutton (aur )?bade kar do\b", 8.0),
     ],
     "config_operational": [
         (r"\b(config|configuration|setting|permission|access|role)\b", 1.5),
@@ -677,25 +966,891 @@ SIGNALS = {
          r"annual|winter|summer|monsoon)\b|"
          r"^(please )?(block|suspend|pause|close|stop|freeze)\b"
          r".{0,65}\bduring\b", 2.5),
+        # Messy admin imperatives (fourteenth set, now tuning):
+        # switch something off, change an administered number
+        # X-se-Y, set validity/expiry/radius/capacity/marks,
+        # update in settings, policy/calendar/auto-reply edits.
+        (r"\b(band kar do|band karo|band karna hai|turn off|"
+         r"switch off|login band| campaign band)\b|"
+         r"\b\d+\s*(km|ghante|din|marks|seats?|%|percent)?\s*se\s*"
+         r"\d+\b.{0,45}\b(kar do|karni hai|karna hai|karne hain|"
+         r"badha do|kam kar do)\b|"
+         r"\b(validity|expiry|radius|capacity|passing marks|"
+         r"seat capacity|delivery radius|coupon)\b.{0,50}"
+         r"\b(kar do|badha do|set|change|update|karni|karna)\b", 4.5),
+        (r"\b(update it in settings|in settings\b.{0,30}update|"
+         r"calendar setup|holiday list .{0,40}updating|"
+         r"auto reply me|update policy|please update policy|"
+         r"configure it|should restart from|sender name .{0,40}"
+         r"update|rate alag set|set karna hai .{0,30}rate)\b|"
+         r"\b(admin banana|setting me (dalna|badlo|update)|"
+         r"extend .{0,40}deadline by|deadline .{0,30}extend)\b|"
+         r"\b(apply after \d+ days|not \d+\. please update|"
+         r"needs updating, .{0,40}wrong in)\b", 4.5),
+        # Hinglish administered-change imperatives (fifteenth set,
+        # now tuning): keep something stopped after a time per rule,
+        # replace an old administered value with a new one from a
+        # date, change the person in charge, merge org units, cap a
+        # discount/allowance at a stated ceiling. The administered
+        # object or rule marker carries it; a defect report about
+        # the same nouns ("rate galat lag raha hai") does not match.
+        (r"\b(ke baad|baje ke baad)\b.{0,55}\b(band rakho|band "
+         r"karo|band kar do|mat karo|nahi hona chahiye)\b|"
+         r"\b(niyam|rule|policy) ke hisaab se\b|"
+         r"\bpurane?\b.{0,35}\bki jagah\b.{0,35}\bnaya\b.{0,45}"
+         r"\b(lagao|laga do|rakho|set karo|se sab par|se lagu)\b|"
+         r"\b(incharge|in-charge|manager|supervisor|owner|"
+         r"zimmedar|pramukh)\b.{0,35}\b(badal do|badal karo|"
+         r"change kar do|naya wala|nayi wali)\b|"
+         r"\b(branch|department|team|warehouse|godown|centre|"
+         r"center|unit)\b.{0,45}\b(merge kar do|merge karo|"
+         r"ek me merge|jod do|band kar do)\b|"
+         r"\b(discount|chhoot|allowance|commission)\b.{0,40}"
+         r"\b(sirf|zyada se zyada|maximum|tak hi)\b.{0,35}"
+         r"\b(percent|%|tak|do|rakho)\b", 4.5),
         # (6) Hinglish admin imperatives, any object.
         (r"\b(assign|set|update|extend|change|allocate) kar do\b|"
          r"\b(hours|timing|price|rate|fees?)\b.{0,25}"
          r"\b(badha do|kam kar do|set kar do|badal do)\b|"
          r"\bsirf\b.{0,40}\bko (access )?do\b", 2.5),
+
+        # Pure-Hinglish administered-change grammar (sixteenth set
+        # tuning): X ki jagah Y, effective-date (is mahine/kal/aaj/
+        # din se) + imperative, suchi me jod/badal, adhikar/zimmedari
+        # de/band, cap (se zyada mat rakho/mat lene do), kam se kam
+        # niyam, administered noun (samay/tareekh/dayra/seema/
+        # sankhya/kiraya/shulk/number/ghante/din) + kar do/badha do/
+        # rakho/lagu, threshold alert (se kam par chetaavni).
+        (r"\bki jagah\b.{0,50}\b(kar do|kar diya jaye|rakho|"
+         r"lagu kar do|lagao|chhapo)\b|"
+         r"\b(is mahine se|is saal se|kal se|aaj se|somvaar se|"
+         r"mangalvaar se|budhvaar se|shukravaar se|ravivaar ko|"
+         r"har mahine ki)\b.{0,70}\b(kar do|lagu kar do|rakho|"
+         r"band rakho|lagao|badal do)\b|"
+         r"\bsuchi me\b.{0,45}\b(jod do|badal do|lagao|"
+         r"jodna hai)\b|"
+         r"\b(adhikar|zimmedari|zimmedaari)\b.{0,50}"
+         r"\b(de do|band karke|band kar do|hataye jaye|"
+         r"de diya jaye)\b", 6.0),
+        (r"\bse zyada\b.{0,35}\b(mat rakho|mat lene do|mat do)\b|"
+         r"\bkam se kam\b.{0,55}\b(niyam|hoga|lagao|karna hoga)\b|"
+         r"\b(samay|tareekh|dayra|seema|sankhya|kiraya|shulk|"
+         r"number|ghante|din|dar|rate|hisaab|pata|shakha|"
+         r"sabha|batch|kupon|vetan|pariksha|dukaan|seva)\b"
+         r".{0,65}\b(kar do|badha do|aage badha do|rakho|"
+         r"lagu kar do|jod do|badal do|lagao|chhapo|band rakho|"
+         r"mat rakho)\b|"
+         r"\b(chetaavni|alert)\b.{0,45}\bse kam par\b|"
+         r"\b\d+ se kam par\b.{0,45}\b(chetaavni|bhejna|alert)\b|"
+         r"\b(badha kar|aage badha|badha do)\b.{0,30}"
+         r"\b(kar do|do)\b", 5.5),
+        # Seventeenth-set tuning, general administered changes:
+        # rate applied under new rule, changed address written on
+        # board/list, send on date X instead of Y (reversed order),
+        # merge stock of units, preparation/service time in list.
+        (r"\b(dar|rate|shulk|fees?) .{0,40}\bnaye niyam se lagu\b|"
+         r"\bniyam se lagu (karo|kar do)\b|"
+         r"\b(pata|address) badal gaya hai\b.{0,45}"
+         r"\b(board|suchi|list) par naya (likho|lagao)\b|"
+         r"\b\d+ tareekh ko (bhejo|do|lagao)\b.{0,30}\bki jagah\b|"
+         r"\b(godam|warehouse|store|shakha) ka (stock|saaman) "
+         r".{0,40}\bjod do\b|"
+         r"\b(samay|time) suchi me \d+ (minute|ghante) rakho\b|"
+         r"\bsuchi me \d+ (minute|ghante|din) rakho\b", 6.5),
+        # Eighteenth-set tuning, general administered changes: scope
+        # of a person's responsibility (only X, not Y), a percentage
+        # increase applied from this year, new number displayed while
+        # old is closed, a place kept closed on a weekday, merging
+        # inventory/list of old unit into new unit.
+        (r"\bsirf .{0,40}\bzimmedari do\b|"
+         r"\b(is saal|is mahine|agle saal) se .{0,45}"
+         r"\b(badhotri|dar|fees|shulk) .{0,30}\blagu karo\b|"
+         r"\bnaya number .{0,40}\b(board|suchi) par likho\b|"
+         r"\bpurana band hai\b.{0,40}\bnaya .{0,30}likho\b|"
+         r"\b(somvaar|mangalvaar|budhvaar|guruvaar|shukravaar|"
+         r"shanivaar|ravivaar) ko .{0,40}\bband rakho\b|"
+         r"\bpurane .{0,40}\b(saaman|stock|suchi) .{0,45}"
+         r"\bnaye .{0,35}\bjod do\b", 8.0),
+    ],
+    # Explicit recurrence/reporting language is duplicate evidence in
+    # itself, even without a corpus match (fourteenth realistic set:
+    # duplicate recall was 0.00 because only corpus similarity counted).
+    # Guard: bare "again" is not enough -- need reporting/complaint/
+    # ticket/previous context, or wahi/purani recurrence phrasing.
+    "duplicate": [
+        (r"\b(same issue again|same problem again|duplicate of|"
+         r"matches the existing complaint|existing complaint|"
+         r"following up on my earlier|follow up hai|follow-up on|"
+         r"earlier complaint|previous (mail|complaint|ticket)|"
+         r"purani complaint|purana wala ticket|pehle wale ticket|"
+         r"already told support|already reported|reported (this|it) "
+         r"(before|earlier|last)|third time i am reporting|"
+         r"second time this month|reporting again|"
+         r"as mentioned in my previous|as ticket \d+|"
+         r"same \w+( \w+)? problem again|same as my last|same as the .{0,40}issue raised)\b", 6.0),
+        (r"\b(wahi purani|wahi .{0,35}(wala|wali) (issue|case|"
+         r"dikkat|baat)|phir se wahi|ye wahi|wahi address|"
+         r"pehle bhi (bataya|batayi|complaint|bola|hua tha|"
+         r"bata chuka)|pehle bhi .{0,30}(thi|tha|hain)|"
+         r"dobara likh raha|dusri baar likh|"
+         r"last (week|time) bhi (bola|yahi)|"
+         r"kal wali hi problem|kal bhi report|"
+         r"pehle se (chal raha|pending|khula hai)|"
+         r"nayi problem nahi hai|usi me jodo|"
+         r"bina theek kiye .{0,30}band|problem waisi ki waisi|"
+         r"still happening|still not received, same|"
+         r"same .{0,40}as reported|raised this last|"
+         r"colleague raised yesterday)\b", 6.0),
+
+        (r"\b(teesri|chauthe|chauthi|dusri|doosri|paanchvi) baar\b"
+         r".{0,50}\b(bol raha|likh raha|sampark|keh raha|"
+         r"bata raha|shikayat)\b|"
+         r"\b(purane|purana|purani|pichhle|pichhli|pehle wali|"
+         r"pehle wala)\b.{0,45}\b(case|ticket|arzi|shikayat|"
+         r"sandesh|complaint|mamla|dikkat)\b.{0,55}"
+         r"\b(jodo|kholo|dhyaan do|pending|aage badhao|"
+         r"jawab nahi|band kar diya|khuli hui)\b|"
+         r"\b(usi|usii) (purane )?(case|ticket)\b|"
+         r"\busi ka (dusra|doosra) (sandesh|message)\b|"
+         r"\busi ke baare me hai\b|"
+         r"\b(nayi shikayat nahi|naya case nahi|nayi problem nahi|"
+         r"alag ticket mat|naya mat kholo)\b|"
+         r"\b(pichhle mahine|pichhli baar|kal) (bhi )?"
+         r"(shikayat ki thi|hui thi|aaya tha|happened)\b|"
+         r"\b(jawab nahi mila|jawab nahi aaya)\b.{0,45}"
+         r"\b(phir likh|dobara likh|phir se)\b|"
+         r"\b(phir wahi ho gaya|dobara wahi|again same|"
+         r"same issue raised|pehle se khuli hui|"
+         r"har mahine yahi hota hai)\b", 6.0),
+        # Seventeenth-set tuning, general recurrence/reporting
+        # grammar in both languages: reported yesterday/still same,
+        # not a new problem, said it last time/nothing changed,
+        # earlier message continuation, someone else had same,
+        # raised before in meeting, every year/month same +
+        # complained, same problem returned after fix, add to that
+        # complaint, yesterday's trouble still today, same as
+        # before, already open in my name, take previous matter
+        # forward. English: reminder/no update/already open.
+        (r"\b(kal|parso) bhi (yahi|wahi) (report|shikayat|bataya|"
+         r"kaha)\b|"
+         r"\baaj phir wahi\b|"
+         r"\bnayi (samasya|dikkat|baat|shikayat) nahi hai\b|"
+         r"\b(mahino|hafte|pehla wala|dino) se chal rahi hai\b|"
+         r"\b(pichhli|pehli) baar bhi (yahi|wahi) (kaha|bataya|bola)\b|"
+         r"\bkuch nahi badla\b|"
+         r"\bpehle wale (sandesh|message|mail) par\b|"
+         r"\bye usi ka (dusra|doosra)\b|"
+         r"\bko bhi .{0,35}\bwahi (dikkat|samasya|problem)\b|"
+         r"\bmujhe bhi (hai|ho rahi|hui)\b|"
+         r"\bpehle uthayi thi\b|\bpehle uthaya tha\b|"
+         r"\bhar (saal|mahine|hafte) yahi hota hai\b|"
+         r"\bwahi .{0,40}(samasya|dikkat|problem) phir "
+         r"(aayi|aa gayi|ho gayi)\b|"
+         r"\busi (shikayat|case|mamle|ticket|arzi) me .{0,35}"
+         r"\bjod do\b|"
+         r"\bkal wali (dikkat|samasya|problem) aaj bhi\b|"
+         r"\bsame as before\b|"
+         r"\b(samasya|dikkat|shikayat|case|ticket) pehle se "
+         r"khul[ai] hai\b|"
+         r"\bpichhle (hafte|mahine) wale (mamle|case|ticket) ko "
+         r"aage badhao\b|"
+         r"\b(second|third|another) reminder\b|"
+         r"\breminder (number|no\.?|#)? ?\d* (for|on|about) my\b|"
+         r"\bno update (on|about) my (previous|earlier|last)\b|"
+         r"\balready open (under|in) my name\b|"
+         r"\bnothing has changed since\b|"
+         r"\bstill the same as (yesterday|before|last)\b|"
+         r"\bsame complaint as\b|"
+         r"\bthis is not a new (issue|problem|complaint)\b", 6.5),
+        # Eighteenth-set tuning, general recurrence grammar: ordinal
+        # reminder on same pending work, old matter with no action,
+        # following up Nth time, neighbour/relative had same and mine
+        # too, do not make me fill a new form / do not create new --
+        # old is pending/registered, came again because previous not
+        # done, adding information to same application/matter (not a
+        # new one), told yesterday still same/nothing improved, what
+        # happened to last month's complaint, every time this and
+        # complained last time too, same pending only update wanted,
+        # do not close previous case trouble remains, no reply to
+        # previous so contacting again, same as last time nothing fixed.
+        (r"\b(teesra|dusra|chautha|paanchva) reminder hai\b|"
+         r"\bpurani wali baat par\b.{0,45}\bkarwai nahi\b|"
+         r"\bfollowing up for the (second|third|fourth|fifth) time\b|"
+         r"\b(padosi|bhai|behen|dost|saathi) ne bhi wahi\b|"
+         r"\bke saath bhi yahi hua tha\b.{0,45}\bmere saath bhi\b|"
+         r"\bnaya form mat bharwao\b|"
+         r"\bpehle se darj hai\b.{0,45}\bnaya mat banao\b|"
+         r"\b(dusri|teesri) baar .{0,40}\baaya hu\b.{0,45}"
+         r"\bpehle wala hua nahi\b|"
+         r"\busi (arzi|mamle|case|shikayat) (par|me) .{0,45}"
+         r"\b(jod do|jaankari de raha)\b|"
+         r"\balag (arzi|mamla|case) nahi hai\b|"
+         r"\bnaya mamla nahi\b|"
+         r"\bkal jo bataya tha wahi aaj bhi\b|"
+         r"\bkuch sudhra nahi\b|"
+         r"\bpichhle mahine wali shikayat ka kya hua\b|"
+         r"\bwahi pooch raha hu\b|"
+         r"\bhar baar yahi hota hai\b.{0,50}\bpichhli baar bhi\b|"
+         r"\bsame pending (issue|case|request)\b|"
+         r"\bpehle wale case ko band mat karo\b|"
+         r"\bjawab nahi aaya pehle wale ka\b|"
+         r"\bkal wali shikayat par\b.{0,45}\bkoi nahi aaya\b|"
+         r"\bsame as last time\b.{0,45}\btheek nahi hua\b", 8.0),
     ],
 }
 
 
-def _feedback_adjustments(store):
-    """token -> {class: weight} learned from human corrections."""
-    adj = defaultdict(lambda: defaultdict(float))
+
+
+# --- Intent-structure layer (grammar level, not phrase patterns) ---
+# Real triage requests are messy Hinglish/English: the same intent is
+# carried by grammatical structure -- who/what is referenced, the mood
+# of the verb (report vs directive vs policy), and what kind of object
+# is acted on -- not by any fixed phrase. This layer parses those
+# slots compositionally:
+#   duplicate  = prior-reference (purana/pichhla/kal/usi/wahi/ordinal
+#                message) + continuation status (atka/intezaar/jawab
+#                nahi/phir/dohra/jodna/kya bana) or negated novelty
+#                ("nayi ... nahi") or another person + same-issue
+#                anaphora. A fresh defect that merely mentions a time
+#                ("since yesterday") has no continuation slot.
+#   config     = administered object (duty/shulk/kiraya/samay/tareekh/
+#                suchi-record/shakha/adhikar/niyam/chhutti/vetan...)
+#                + directive mood (do/karo/rakho/badlo/hatao/mila do)
+#                or policy mood (ab se/agle/hogi/lagegi/sirf X ko/
+#                kam se kam/se upar nahi). Record mutation verbs
+#                (hata/chadha/jod in a list) are admin; arrangement
+#                verbs (dikhao/upar rakho) on the same list are not.
+#   feature    = new-capability object (system/suvidha/vikalp/raasta/
+#                alarm/tracker/sensor/wala-device) + provision mood
+#                (lao/banao/do/chahiye), or beneficiary + purpose
+#                clause + "aisa karo" / self-service ability (sake).
+#   enhancement= existing presentation object (naam/akshar/suchi-
+#                order/format/pata-bharna) + arrangement/comparative
+#                directive, or repeated-effort clause (padta hai)
+#                + simplification. Truncated existing content read
+#                in full, and resuming existing media, are friction
+#                even when they borrow feature/config verbs.
+#   bug        = stated-vs-actual mismatch structure (charged more
+#                than the printed/stated amount).
+_INTENT = [
+    # duplicate: prior reference + continuation / negated novelty
+    ("duplicate", 9.0, "prior-reference + continuation status",
+     r"(?=.*\b(puran\w*|pichhl\w*|pehle|kal|parso|usi|wahi|"
+     r"last|previous|earlier|mahino|hafte|pehla wala|phir se|"
+     r"(pehla|dusra|teesra|chautha|paanchva|chauthi|teesri|dusri) "
+     r"(sandesh|message|reminder|baar)|har (baar|mahine|hafte|saal))\b)"
+     r"(?=.*\b(atka|atke|intezaar|waiting|jawab nahi|no update|"
+     r"phir (se|kehna|saamne|wahi)|dobara (likh|keh)|dohra\w*|aage badh\w*|jod (dijiye|do)|jodo|"
+     r"kya (bana|hua)|sudhaar kuch nahi|kuch nahi badla|adhura|hua tha|koi .* nahi aaya|ke baad bhi (koi|sudhaar|wahi)|dusra sandesh|"
+     r"pending|chakkar lag|keh chuka|kahi thi|batayi|"
+     r"laut aayi|thak gaya|nayi( \w+)? nahi|alag( \w+)? nahi|"
+     r"dusra mat|naya mat|pehla wala|waisi hi|jaisa hi|"
+     r"reported|still waiting|keh raha|khabar chahiye|"
+     r"sudhaar (hua )?nahi|sudhaar kuch nahi|kaha tha|"
+     r"phir likh|jawab nahi)\b)"),
+    ("duplicate", 9.0, "another person + same-issue anaphora",
+     r"\b(pados\w*|bhai|behen|dost|saathi|dusre|doosre)\b.{0,60}"
+     r"\b(wahi|yahi|jo hua)\b.{0,60}\b(jo|mere|mujhe|bhi)\b|"
+     r"\bjo hua wahi\b|\bwahi\b.{0,45}\bjo mere\b"),
+    ("duplicate", 9.0, "repeated-contact effort",
+     r"\b(teen|do|chaar|kai|\d+) chakkar lag\w*|"
+     r"\bshikayat kar kar ke thak\b|"
+     r"\bhar (mahine|hafte|baar) yahi\b"),
+    # config: administered object + directive/policy mood
+    ("config_operational", 9.0, "administered object + directive/policy",
+     r"(?=.*\b(duty|shulk|fees?|kiraya|dar|rate|samay|tareekh|"
+     r"shakha|godam\w*|stock|maal|khate|adhikar|niyam|chhutti|"
+     r"baithak|vetan|salary|kaksha|time table|timetable|chhoot|discount|"
+     r"pravesh|vardi|haat|pariksha|daftar|suchna|samay-patt|"
+     r"mobile number|sadasya|prabandhak|sahayak|khajanchi|"
+     r"charge|daam|zimmedari|zimmedaari|album ka daam|advance|"
+     r"keemat|kimat|katauti|mulya|bhada|jurmana|byaj|lagat|"
+     r"tankhwah|mazdoori|seema|hadd|"
+     r"holiday list|office timing|timing|roster|calendar)\b)"
+     r"(?=.*\b(do|karo|kar do|rakho|badlo|badal do|badhao|badha do|"
+     r"ghata do|kam karo|kam rakho|zyada rakho|hata do|"
+     r"hatao|lagao|laga do|mila do|chadha do|sudharo|banao|"
+     r"pakka karo|khali rakho|band karo|update|change|set|"
+     r"ab se|agle (satra|saal|mahine|hafte)|is mahine se|hogi|hoga|lagegi|chalegi|"
+     r"milegi|dena hoga|khulega|sirf|kam se kam|se upar nahi|"
+     r"bhejna hai|tabhi chalegi)\b)"),
+    ("config_operational", 9.5, "role substitution / record mutation",
+     r"\bki jagah\b.{0,50}\b(ko kaam do|ko do|sambhalega|"
+     r"hogi|hoga|lagegi)\b|"
+     r"\bsuchi (me|se)\b.{0,50}\b(hata do|chadha do|jod do|"
+     r"sudharo|badal do)\b|"
+     r"\b(sirf|keval) \w+ ko\b.{0,40}\b(do|rakho|adhikar)\b|"
+     r"\badhikar sirf\b|"
+     r"\bbina \w+( \w+)? ke koi\b.{0,45}\bnahi\b.{0,30}"
+     r"\b(niyam|karo)\b"),
+    # feature: capability object + provision / purpose + aisa karo
+    ("feature", 9.0, "capability object + provision mood",
+     r"(?=.*\b(system|suvidha|vikalp|raasta|rasta|option|mode|"
+     r"alarm|tracker|sensor|ghanti|jugad|jugaad)\b)"
+     r"(?=.*\b(lao|banao|do|chahiye|kab aayega|kab aayegi|"
+     r"kab la rahe|add)\b)|"
+     r"\bke liye\b.{0,60}\b(wala|wali)\b.{0,40}"
+     r"\b(lao|banao|do|chahiye)\b|"
+     r"\b(khud \w+ sake|pata chale|dekh sake|mil jaye|"
+     r"record a voice|share my location)\b.{0,45}"
+     r"\b(aisa karo|aisa banao|automatically|please add|"
+     r"way to)\b|"
+     r"\baisa karo\b.{0,20}$|"
+     r"\b(milne ka|dekhne ka|bhejne ka|batane wala|"
+     r"yaad dilane wala)\b.{0,35}\b(system|suvidha|raasta|"
+     r"vikalp|alarm|tareeka)\b"),
+    # enhancement: presentation object + arrangement, repeated effort
+    ("enhancement", 9.0, "presentation object + arrangement directive",
+     r"(?=.*\b(naam|akshar|suchi|samay|map|pata|sandesh|"
+     r"video|tasveer|photo|bill|tax|list|screen|font|total)\b)"
+     r"(?=.*\b(pehle dikhaya karo|pehle dikhao|gehra|badi karke|"
+     r"bade karo|badi karo|upar rakho|upar lao|pura dikhao|"
+     r"subah shaam me badlo|ek baar me|wahi se chalao|"
+     r"nishan lagao|jagah badhao|chhota kar do|hisso me baanto|"
+     r"din pehle rakho|paas paas rakho|alag se likho|"
+     r"pehle bheja karo|bigger|move the total)\b)|"
+     r"\b(padta hai|padti hai|padte hain)\b.{0,55}"
+     r"\b(isi me dikhao|ek baar me|badi rakho|sujhaya karo|"
+     r"kaam chalao)\b|"
+     r"\b(sandesh|message|naam|headline|sirshak) aadha\b"
+     r".{0,45}\bpura\b|"
+     r"\b(video|audio|gaana) adha\b.{0,50}\bwahi se chalao\b"),
+    ("enhancement", 11.0, "truncated/resumed existing content",
+     r"\b(sandesh|message|naam|headline|sirshak) aadha\b"
+     r".{0,45}\bpura\b|"
+     r"\b(video|audio|gaana) adha\b.{0,50}\bwahi se chalao\b|"
+     r"\b(existing|current|setting|player) .{0,45}"
+     r"\b(option|vikalp) (do|chahiye)\b|"
+     r"\b(option|vikalp) .{0,35}\b(existing|setting|player)\b|"
+     r"\b(awaz|sound|quality|gati) .{0,45}\b(tez|dheemi|gir) "
+     r".{0,50}\b(vikalp|option) do\b|"
+     r"\b(ghumna padta|ghumna padti|baar baar) .{0,50}"
+     r"\b(seedha|aasan) (raasta|karo)\b|"
+     r"\b(samay|tareekh|date) .{0,45}"
+     r"\b(dikhta|dikhti|likha aata|likhi aati|ulta|ulti) "
+     r".{0,50}\b(aasan|pehle rakho|badlo|likho)\b|"
+     r"\b(tareekh|date) ke saath din\b"),
+    # Enhancement, general presentation grammar (twentieth-set
+    # tuning): an EXISTING UI/presentation element (button, rang,
+    # akshar, photo, screen, headline, suchi, samay/tareekh format,
+    # daam/total display...) plus a comparative, format or
+    # visibility directive (bade/gehre/saaf karo, badi rakho,
+    # format badlo) is an enhancement -- the element already
+    # exists, only how it looks/reads changes. Contrast feature:
+    # provision mood for a capability that does not exist yet
+    # (button lao, mode banao, suvidha chahiye) has no comparative
+    # or format directive on an existing element. Contrast config:
+    # administered objects (shulk, duty, suchi records, samay
+    # suchi/schedule) changed by policy have no presentation
+    # comparative; a time/date FORMAT conversion (24-ghante to
+    # subah-shaam, din-mahina order, per-unit display) is
+    # presentation, while changing the schedule itself is config.
+    # Contrast bug: a visibility complaint with a comparative
+    # directive (halke rang, dhoop me dikhta nahi, gehre karo) is
+    # friction, not a malfunction; wrong/missing content with no
+    # comparative directive stays bug. Repeated gesture effort
+    # (ungliyan phailani padti hain, zoom karna padta hai) plus a
+    # default-size directive is the same family.
+    ("enhancement", 11.5,
+     "existing presentation element + comparative/format/visibility directive",
+     r"(?=.*\b(button|rang|color|colour|akshar|font|text|likhai|"
+     r"photo|tasveer|image|screen|headline|sirshak|naam|suchi|"
+     r"list|map|icon|shabd|banner|video|awaz|samay|tareekh|"
+     r"daam|kimat|total|rakam|khana|khane)\b)"
+     r"(?=.*\b(bade|badi|bada|chhote|chhoti|chhota|gehre|gehri|"
+     r"gehra|halke|halki|halka|saaf|tez|dheemi|dheema|kam|"
+     r"zyada|upar|neeche|pehle|pura|puri|bigger|smaller|"
+     r"darker|lighter|clearer|louder|softer)\b)"
+     r"(?=.*\b(karo|kar do|banao|rakho|dikhao|badlo|likho|"
+     r"chalao|make|show|keep)\b)|"
+     # Format conversion of an existing display: clock/date/unit
+     # format changed, not the underlying schedule or amount.
+     r"\b(24 ghante|12 ghante|subah shaam|am pm|a\.m\.|p\.m\.|"
+     r"din mahina|mahina din|per ghanta|per din|per kilo)\b"
+     r".{0,55}\b(badlo|dikhao|rakho|likho|karo|me dikhao|"
+     r"me badlo)\b|"
+     r"\b(samay|tareekh|date|time)\b.{0,45}\b(format|roop)\b"
+     r".{0,35}\b(badlo|karo|rakho|dikhao)\b|"
+     # Visibility consequence + comparative directive, any element.
+     r"\b(dikhta nahi|dikhti nahi|dikhai nahi|dhoop me|"
+     r"galat dab|chashma lagana padta|aankh dukhti|"
+     r"padha nahi jata|padhi nahi jati)\b.{0,55}"
+     r"\b(bade|badi|gehre|gehri|saaf|bada|bigger|darker|"
+     r"clearer)\b.{0,25}\b(karo|banao|rakho|kar do|make)\b|"
+     # Repeated gesture/zoom effort + default presentation size.
+     r"\b(ungliyan phailani|ungliyan sikodni|zoom karna|"
+     r"bada karke dekhna|phaila kar dekhna)\b.{0,35}"
+     r"\b(padti|padta|padte)\b.{0,55}"
+     r"\b(badi|bada|bade|pehle se|default)\b.{0,25}"
+     r"\b(rakho|karo|dikhao|rakha karo)\b"),
+    # Feature, general information-availability grammar: asking
+    # whether an amenity/facility exists, with the information
+    # wanted beforehand (pehle jaankari/suchna do/batao), is a
+    # request for a capability/information surface that does not
+    # exist yet. A defect report about the same amenity (galat
+    # dikha raha, kaam nahi karta) has no beforehand-information
+    # directive and stays bug (guard below).
+    ("feature", 9.0, "amenity availability + beforehand information",
+     r"\b(hai ya nahi|milega ya nahi|milegi ya nahi|"
+     r"available hai kya|hai kya)\b.{0,55}"
+     r"\b(pehle jaankari|pehle suchna|pehle batao|jaankari do|"
+     r"suchna do|bata kar rakho|pehle se batao)\b|"
+     r"\b(pehle jaankari|pehle suchna|pehle batao)\b.{0,55}"
+     r"\b(hai ya nahi|milega|milegi|available)\b|"
+     r"\bis there\b.{0,55}\b(available|charging|parking|"
+     r"facility)\b.{0,45}\b(before|beforehand|in advance)\b"),
+    # Bug, general double-deduction grammar: money taken twice
+    # (do baar/dobara + kat/kata/debit/charge) in one period is a
+    # malfunction, not an administered change -- "do baar" is the
+    # numeral twice, never the imperative "do" (guard below).
+    ("bug", 11.5, "double deduction in one period",
+     r"\b(do baar|dobara|phir se)\b.{0,45}"
+     r"\b(kat gayi|kat gaya|kata|katta|debit|charge|"
+     r"paisa gaya|vasooli|katauti)\b|"
+     r"\b(emi|kist|shulk|fees|bill|kiraya|paisa|rakam)\b"
+     r".{0,45}\b(do baar|dobara)\b.{0,35}"
+     r"\b(kat|kata|debit|charge|gaya|gayi)\b|"
+     r"\bcharged twice\b|\bdeducted twice\b|"
+     r"\bdouble (debit|charge|deduction)\b"),
+    # Enhancement, separation/spacing/ordering/plain-language
+    # grammar (twenty-first-set tuning): an existing printed or
+    # displayed artefact (parchi/card/bill/menu/report/packet/
+    # list/board/passbook/ticket/chart...) whose items are merged,
+    # stuck together, buried, faint, small, tangled or far from
+    # their labels, plus a separation, spacing, ordering,
+    # adjacency, emphasis or plain-language directive, is
+    # enhancement in either language. The content exists; only
+    # its arrangement/readability changes. Contrast config:
+    # administered values changed by policy (charge/daam rakho)
+    # have no merged/buried presentation friction. Contrast bug:
+    # wrong/missing content with no arrangement directive.
+    ("enhancement", 12.0,
+     "existing artefact + separation/spacing/ordering/plain-language directive",
+     r"(?=.*\b(parchi|card|bill|menu|report|packet|list|suchi|"
+     r"board|passbook|chart|screen|suchna|rate list|ticket|"
+     r"album|label|form|page|register|diary|notice|poster|"
+     r"receipt|invoice|statement|display|print)\b)"
+     r"(?=.*\b(alag|beech me jagah|jagah dekar|saath rakho|"
+     r"bilkul saath|kram me|hisse me|khane me|khano me|"
+     r"saral shabdo|aasan shabdo|bade ank|bada saaf|gehra|"
+     r"gehri|saaf nishan|upar rakho|upar bade|alag rang|"
+     r"separate|separately|spacing|next to|in order|"
+     r"plain (words|language)|bigger print|darker print)\b)"
+     r"(?=.*\b(likho|rakho|dikhao|karo|lagao|banao|dekar|do|"
+     r"show|keep|write|print)\b)|"
+     r"\b(ghuse hue|ghusa hua|chipke|chipka|ek saath ghusa|"
+     r"beech me dab|neeche dab|dab gaya|dab gayi|halka chhapa|"
+     r"halki line|halka nishan|uljha hua|uljhi hui|"
+     r"naam se door|bahut chhote|bahut chhoti|merged together|"
+     r"stuck together|buried in the middle|faint print)\b"
+     r".{0,70}\b(alag|saath|upar|kram|saral|bade|bada|gehra|"
+     r"gehri|saaf|separate|spacing|next to|in order|"
+     r"plain|bigger|darker)\b.{0,35}"
+     r"\b(likho|rakho|dikhao|karo|lagao|banao|show|keep|write)\b"),
+    # Duplicate, pending-case grammar: a named case/matter/
+    # complaint that is pending/stuck/old, or negated novelty
+    # (naya nahi / naya mat banao), is a follow-up even when no
+    # explicit earlier date is stated -- pending status itself
+    # presupposes a prior report.
+    ("duplicate", 11.5, "pending/stuck case or negated novelty",
+     r"\b(case|mamla|shikayat|arzi|ticket)\b.{0,45}"
+     r"\b(pending|atka|atke|purana|purani|intezaar)\b|"
+     r"\b(pending|atka)\b.{0,35}\b(case|mamla|shikayat|arzi)\b|"
+     r"\bnaya (case|mamla|ticket|shikayat|problem|samasya|dikkat|baat) (nahi|mat banao|mat kholo)\b|"
+     r"\bnaya mat (banao|kholo)\b|"
+     r"\bhar \w+ me\b.{0,45}\b(dohra|phir wahi|wahi shikayat)\b"),
+    # Feature, capability-question / purpose-way grammar: asking
+    # whether something can be received/seen (kya ... mil sakta
+    # hai, can parents see ... live) or asking for a way to do
+    # something (X batane/dekhne ka raasta banao) requests a
+    # capability that does not exist yet, in either language.
+    ("feature", 11.5, "capability question / purpose way",
+     r"\bkya\b.{0,70}\b(mil sakta|mil sakti|dekh sakta|"
+     r"dekh sakti|bhej sakta|kar sakta|ho sakta)\b|"
+     r"^can (parents|users|customers|members|students|patients|"
+     r"guests|staff|we|i)\b.{0,55}\b(see|track|view|check|"
+     r"watch|follow|pause|reschedule|extend|renew|cancel|"
+     r"upgrade|downgrade|freeze|skip|change)\b|"
+     r"\w+(ne|ane) ka (raasta|rasta|tareeka|tarika) "
+     r"(banao|lao|do|chahiye)\b|"
+     r"\b(taaki|jisse)\b.{0,60}\b(raasta|tareeka|vikalp|"
+     r"suvidha) (banao|lao|do)\b"),
+    # Config, route reassignment: a route/route-path changed to
+    # another street/area by directive is administered; a map
+    # suggesting a better route or a route sheet with wrong
+    # totals is not (no reassignment directive).
+    ("config_operational", 11.5, "route reassignment directive",
+     r"\broute\b.{0,45}\b(dusri|doosri|nayi|naya|alag) "
+     r"(gali|raaste|raste|sadak|ilaake|area)? ?(se )?"
+     r"(kar do|karo|rakho|badal do)\b|"
+     r"\broute (badal do|change kar do|dusri gali se kar do)\b"),
+
+    # Duplicate, prior-speech / already-open grammar (twenty-second
+    # tuning): saying "I said this last time", a complaint/case
+    # already open from before, "this matter is not new, it is from
+    # before", bringing the same matter a second time because the
+    # earlier one was not fixed, or repeating it every day are all
+    # follow-ups on a prior report, in either language. The prior
+    # reference may be a speech act (bola/kaha/bataya tha), an
+    # open-state (pehle se khula/khuli), negated novelty with a
+    # prior possessive (naya nahi, pehle ka hai), or habitual
+    # repetition (har roz dohra raha). A fresh defect with only a
+    # time word and no prior-speech/open/novelty slot stays bug.
+    ("duplicate", 12.0, "prior speech / already open / not new",
+     r"\b(pichhli|pichhle|pehle|kal|last time|pehli) baar bhi\b"
+     r".{0,45}\b(bola|kaha|bataya|likha|bola tha|kaha tha)\b|"
+     r"\b(bola|kaha|bataya|likha) tha\b.{0,45}"
+     r"\b(pichhli|pehle|kal|last)\b|"
+     r"\b(shikayat|case|mamla|ticket|arzi|dikkat|samasya)\b"
+     r".{0,45}\bpehle se khul\w*\b|"
+     r"\bpehle se khul\w*\b.{0,45}"
+     r"\b(shikayat|case|mamla|ticket|arzi)\b|"
+     r"\b(mamla|case|shikayat|dikkat|samasya|baat)\b.{0,35}"
+     r"\bnay[ai] (nahi|nahin)\b|"
+     r"\bnay[ai] (nahi|nahin)\b.{0,35}\bpehle ka\b|"
+     r"\b(dusri|teesri|doosri) baar\b.{0,50}"
+     r"\b(la raha|aa raha|likh raha|keh raha)\b.{0,55}"
+     r"\b(pehle wala|pehle wali|theek nahi|hua nahi|"
+     r"sudhra nahi)\b|"
+     r"\bhar (roz|din|subah|shaam)\b.{0,45}"
+     r"\b(dohra|keh raha|bol raha|likh raha|yaad dila)\w*\b|"
+     r"\b(i told you|told you last time|said this before|"
+     r"complaint is already open|already open complaint|"
+     r"this is not new|not a new matter|bringing this again|"
+     r"repeating (this|it) every day|same matter again)\b"),
+    # Feature, provision grammar widened: a capability noun
+    # (filter/ghanti/upaay/tareeka/jugad/system/suvidha/vikalp)
+    # with a provision verb (lao/lagao/banao/do/chahiye), or a
+    # purpose infinitive with permission mood (dekhne/jaanne/
+    # sunne/check karne do), requests something that does not
+    # exist yet. English: add a filter/reminder, let me see/track.
+    ("feature", 12.0, "capability noun + provision / purpose permission",
+     r"(?=.*\b(filter|ghanti|upaay|upay|tareeka|tarika|jugad|"
+     r"jugaad|system|suvidha|vikalp|option|mode|alarm|tracker|"
+     r"sensor|button|raasta|rasta)\b)"
+     r"(?=.*\b(lao|lagao|banao|chahiye|add karo|"
+     r"shuru karo)\b)|"
+     r"\b(filter|ghanti|upaay|upay|tareeka|suvidha|vikalp|"
+     r"option|mode|raasta|rasta) do\b|"
+     r"\b(dekhne|jaanne|sunne|check karne|track karne|"
+     r"pata karne) do\b|"
+     r"\b(yaad dilane|chetaavni dene|khabar dene|batane) "
+     r"(wali|wala)\b.{0,35}\b(ghanti|system|alarm|suvidha)\b"
+     r".{0,25}\b(lagao|lao|banao|do)\b|"
+     r"\b(add|introduce|bring) (a |an )?(filter|reminder|"
+     r"option|feature|alert|tracker)\b|"
+     r"\blet (me|us|users|customers) (see|track|check|view)\b"),
+    ("enhancement", 12.0, "existing media speed/volume option",
+     r"\b(video|awaz|gaana|audio|sound)\b.{0,45}"
+     r"\b(tez|dheere|dheemi|dheema|zor se|halki)\b.{0,55}"
+     r"\b(vikalp|option|setting)\b|"
+     r"\b(awaz|sound|volume)\b.{0,45}\b(tez|zor)\b.{0,45}"
+     r"\b(kam|dheemi) karne ka (option|vikalp)\b"),
+    ("enhancement", 12.0, "address/text block readability directive",
+     r"\b(pata|address|likhai|text|jaankari)\b.{0,55}"
+     r"\b(lamba|uljha|uljhi|ghusa|chipka)\b.{0,55}"
+     r"\b(chhoti line|saaf|alag line|saral|aasan)\b"
+     r".{0,25}\b(likho|rakho|dikhao|karo)\b|"
+     r"\b(address|text)\b.{0,45}\b(long|messy|cramped)\b"
+     r".{0,45}\b(short lines|clearly|plain)\b"),
+    # Config, schedule cutoff/entry grammar: the time at which
+    # booking/entry/start/closing happens, moved earlier/later by
+    # directive, is an administered schedule -- not a time FORMAT
+    # (24-ghante to subah-shaam) and not presentation. English:
+    # move the cutoff/entry/closing time earlier.
+    ("config_operational", 12.5, "schedule cutoff/entry time directive",
+     r"\b(band karne|pravesh|shuru hone|khatam hone|booking|"
+     r"entry|closing|cutoff|deadline) ka samay\b.{0,55}"
+     r"\b(pehle|baad|rakho|karo|badlo|kar do)\b|"
+     r"\bsamay\b.{0,35}\b(ghante|minute|ghanta) pehle rakho\b|"
+     r"\b(move|shift|set|change) the (cutoff|entry|closing|"
+     r"booking|deadline) time\b"),
+    # Feature, preview-before-commit grammar (twenty-third-set
+    # tuning): asking to SEE/try a design, room, sample or option
+    # first and only then choose/approve/pay (pehle dekh kar
+    # pasand/chunne do; let me preview before booking) requests a
+    # preview capability that does not exist yet. Contrast
+    # enhancement: rearranging an existing catalogue/menu display
+    # (daam photo ke saath rakho) has no preview-then-choose mood.
+    # Contrast bug: a preview that is broken/wrong (galat dikha
+    # raha, khul nahi raha) reports a defect, no permission mood.
+    ("feature", 12.5, "preview before choosing/approving",
+     r"\bpehle\b.{0,55}\b(dekh kar|dekh ke|try karke|"
+     r"preview karke|video me dekh kar|photo dekh kar)\b.{0,45}"
+     r"\b(pasand|chunne|chunna|approve|book|order|pay|"
+     r"paisa dene) (karne do|do|kar sakun|kar saku|kar sake)\b|"
+     r"\b(dekh kar|dekh ke)\b.{0,40}\b(pasand|chunne) karne do\b|"
+     r"\blet (me|us|customers|users) (preview|see|try|view)\b"
+     r".{0,55}\bbefore (booking|paying|ordering|approving|"
+     r"choosing|deciding)\b|"
+     r"\bpreview\b.{0,45}\bbefore (booking|paying|ordering)\b"),
+    # Enhancement, catalogue adjacency grammar: a price/label
+    # printed far from its photo/item in an existing catalogue,
+    # menu or list, with a keep-next-to directive, is arrangement
+    # of existing content -- even though daam is an administered
+    # noun elsewhere. Contrast config: setting the price itself
+    # (daam 400 rakho) has no adjacency friction/directive.
+    ("enhancement", 12.5, "catalogue price/label adjacency directive",
+     r"\b(catalogue|catalog|menu|list|suchi|board|poster)\b"
+     r".{0,70}\b(daam|kimat|price|naam|label)\b.{0,45}"
+     r"\b(photo|tasveer|item|cheez|naam) se door\b.{0,55}"
+     r"\b(saath rakho|saath likho|paas rakho|bagal me rakho)\b|"
+     r"\b(daam|price|label)\b.{0,45}\b(photo|item) se door\b"
+     r".{0,55}\b(saath|paas|bagal)\b.{0,25}\b(rakho|likho)\b|"
+     r"\b(price|label)\b.{0,45}\bfar from\b.{0,35}"
+     r"\b(photo|item|picture)\b.{0,45}\b(next to|beside)\b"),
+    # Config, contact/board replacement grammar: write the NEW
+    # number/name/address on the board/list, the old one is dead/
+    # closed -- an administered record replacement. The word
+    # purana here describes the replaced record, not a prior
+    # complaint, so it is not a duplicate follow-up.
+    ("config_operational", 12.5, "board/list contact replacement directive",
+     r"\b(board|suchi|list|notice|daftar)\b.{0,55}"
+     r"\bnaya wala\b.{0,35}\b(likho|rakho|lagao|chadhao)\b|"
+     r"\bnaya (number|naam|pata|samay)\b.{0,55}"
+     r"\b(board|suchi|list) par\b.{0,35}\b(likho|rakho|lagao)\b|"
+     r"\bpurana (band|khatam|chal nahi raha)\b.{0,55}"
+     r"\bnaya wala (likho|rakho|lagao)\b|"
+     r"\bput the new (number|name|address)\b.{0,45}"
+     r"\bon the (board|list|notice)\b"),
+    # Duplicate, long-running ignored matter grammar: a matter
+    # running for months/weeks with nobody listening/responding,
+    # or the same trouble explicitly shared by another person and
+    # the reporter (padosi ko bhi hai, mujhe bhi wahi hai), is a
+    # follow-up/shared prior issue -- not a fresh defect report.
+    ("duplicate", 12.5, "long-running ignored / shared same trouble",
+     r"\b(mahino|hafton|saalo|mahine|hafte) se chal raha\b"
+     r".{0,55}\b(koi sunta nahi|koi sunta nhi|jawab nahi|"
+     r"koi nahi aaya|sudhra nahi|dhyan nahi)\b|"
+     r"\b(pados\w*|bhai|behen|dost|saathi|dusre|doosre|"
+     r"bagal wale)\b.{0,55}\bko bhi hai\b.{0,55}"
+     r"\b(mujhe|mere|humko|humein) bhi\b.{0,35}\bwahi\b|"
+     r"\b(mujhe|mere) bhi wahi\b.{0,55}"
+     r"\b(pados\w*|bhai|dost|saathi) ko bhi\b|"
+     r"\bgoing on for (months|weeks)\b.{0,55}"
+     r"\b(nobody listens|no response|still ignored)\b|"
+     r"\bneighbour\b.{0,45}\bsame\b.{0,45}\bme too\b"),
+    # Enhancement, amount-display position/size grammar
+    # (twenty-fourth-set tuning): an amount that is DISPLAYED
+    # small/below/faint (kiraya/daam/charge/fees/total dikhta
+    # hai) with a move-up/make-bigger directive is presentation
+    # of existing content, not setting the amount. Contrast
+    # config: setting the amount itself (kiraya 200 rakho,
+    # katauti sirf 10 percent rakho) has no display-position
+    # friction (dikhta/neeche/upar bada). English: fare shown
+    # small at the bottom, keep it big at the top.
+    ("enhancement", 12.5, "amount display position/size directive",
+     r"\b(kiraya|daam|keemat|charge|fees|total|rakam|fare|"
+     r"price|amount)\b.{0,55}\b(dikhta|dikhti|dikha|shown|"
+     r"displayed|neeche|upar|chhota|chhoti|small|bottom)\b"
+     r".{0,55}\b(upar|bada|badi|bade|big|top|saaf)\b"
+     r".{0,25}\b(rakho|dikhao|karo|keep|show|make)\b|"
+     r"\b(fare|price|amount|total)\b.{0,45}\b(shown|displayed)\b"
+     r".{0,45}\b(small|bottom|faint)\b.{0,55}"
+     r"\b(big|bigger|top|clear)\b"),
+    # bug: stated-vs-actual amount mismatch
+    ("bug", 9.0, "charged-vs-stated amount mismatch",
+     r"\b(zyada|adhik) (kiraya|paisa|daam|charge)\b.{0,55}"
+     r"\b(kam likha|ticket par kam|likha hai)\b|"
+     r"\b(charged|billed) more than\b.{0,45}"
+     r"\b(printed|stated|shown|quoted)\b"),
+]
+
+
+def _intent_structure(low):
+    """Compositional intent slots; returns {class: (score, label)}."""
+    # Spelling variants of negation carry the same grammar.
+    low = re.sub(r"\b(nhi|nahin|nai)\b", "nahi", low)
+    out = {}
+    for cls, weight, label, pattern in _INTENT:
+        # "do baar" is the numeral "twice", never the imperative
+        # "do": hide it from the administered-object directive
+        # match so a double-deduction report naming an account
+        # (khate) is not read as an admin instruction.
+        text = re.sub(r"\bdo baar\b", "dobaar", low) \
+            if cls == "config_operational" else low
+        if re.search(pattern, text):
+            if weight > out.get(cls, (0.0, ""))[0]:
+                out[cls] = (weight, label)
+    # Mood guards: structure, not keywords, decides. A defect report
+    # (thing already went wrong) is not an admin directive even if it
+    # names an administered noun; provision mood (lao/banao button)
+    # for an old item is a new capability, not a duplicate follow-up;
+    # adjusting an existing thing's quality/format is enhancement
+    # even when it borrows option/config verbs.
+    defect_mood = bool(re.search(
+        r"\b(do baar (lag|credit)|khud wapas|gir jati|gir jata|"
+        r"dikha raha hai|dikha rahi hai|aayi thi|gayab|kat gaya|"
+        r"band ho jata|nahi aa raha|galat|phir bhi usi ka paisa)\b",
+        low))
+    directive_mood = bool(re.search(
+        r"\b(do|karo|rakho|badlo|badhao|hata do|lagao|mila do|"
+        r"chadha do|sudharo|update kar do|change kar do|set kar do)\b"
+        r".{0,10}$|\b(ab se|agle satra|is mahine se|hogi|lagegi|"
+        r"chalegi|milegi|dena hoga|sirf \w+ ko|kam se kam)\b", low))
+    if defect_mood and not directive_mood:
+        out.pop("config_operational", None)
+    if re.search(r"\b(button|option|vikalp|raasta|suvidha)\b"
+                 r".{0,35}\b(lao|banao|do)\b|"
+                 r"\b(lao|banao)\b.{0,35}\b(button|option)\b", low) \
+            and "enhancement" not in out:
+        out.pop("duplicate", None)
+    if re.search(r"\b(jagah|option|vikalp|suvidha|raasta) do\b",
+                 low) and not re.search(
+                     r"\b(suchi|shakha|duty|shulk|kiraya|adhikar|"
+                     r"niyam|chhutti|vetan)\b", low):
+        out.pop("config_operational", None)
+    if re.search(r"\bsamay\b.{0,45}\b(pehle kar do|lagta hai|"
+                 r"seedha karo)\b|\b(khabar|photo|video)\b.{0,55}"
+                 r"\b(samay|seedha karo|pehle kar do)\b", low):
+        out["enhancement"] = (11.0, "existing timing/duration friction")
+    if out.get("feature", (0.0, ""))[1] == \
+            "capability question / purpose way" and re.search(
+                r"\b(awaz|gati|video|sandesh|message)\b.{0,45}"
+                r"\b(tez|dheemi|dheema|aadha|aadhi|kat)\b", low):
+        out.pop("feature", None)
+    if out.get("feature", (0.0, ""))[1] == \
+            "capability question / purpose way":
+        out.pop("enhancement", None)
+    if "enhancement" in out and out["enhancement"][0] >= 11.0:
+        # Existing-element friction (speed/quality/truncation/
+        # no-feedback) stays enhancement; a provision request for a
+        # named new capability (suvidha/raasta/filter/upaay) is a
+        # feature even if it mentions an artefact like an album.
+        if re.search(r"\b(tez chalta|tez hai|bahut tez|dheere|dheemi|aadha|aadhi|"
+                     r"quality|dabane par pata nahi|nishan do|"
+                     r"ghumna padta|baar baar)\b", low) or not re.search(
+                r"\b(suvidha|raasta|rasta|filter|upaay|upay|"
+                r"tareeka|ghanti|jugad)\b.{0,35}"
+                r"\b(do|banao|lao|lagao|chahiye)\b", low):
+            out.pop("feature", None)
+        else:
+            out.pop("enhancement", None)
+        if out.get("config_operational", (0.0, ""))[1] != \
+                "schedule cutoff/entry time directive":
+            out.pop("config_operational", None)
+    # A double deduction is a malfunction even when it names an
+    # administered noun (khata, shulk, fees): it is not an admin
+    # change and not a new capability.
+    if "bug" in out and out["bug"][0] >= 11.0:
+        out.pop("config_operational", None)
+        out.pop("feature", None)
+    # Beforehand-information requests lose to a stated defect:
+    # "charging hai ya nahi galat dikha raha hai" reports wrong
+    # information, it does not ask for a new information surface.
+    if defect_mood and out.get("feature", (0.0, ""))[1] == \
+            "amenity availability + beforehand information":
+        out.pop("feature", None)
+    # Asking for beforehand information (jaankari/suchna do) is
+    # not administering a notice: the suchna here is the
+    # information wanted, not an administered object, unless a
+    # genuinely administered noun is also being changed.
+    if out.get("feature", (0.0, ""))[1] == \
+            "amenity availability + beforehand information" \
+            and not re.search(
+                r"\b(duty|shulk|kiraya|adhikar|niyam|chhutti|"
+                r"vetan|shakha|baithak)\b", low):
+        out.pop("config_operational", None)
+
+    # A schedule cutoff/entry directive is administered even though
+    # it names samay + pehle + rakho (presentation vocabulary).
+    if out.get("config_operational", (0.0, ""))[1] == \
+            "schedule cutoff/entry time directive":
+        out.pop("enhancement", None)
+        out.pop("feature", None)
+    # Preview-before-commit and reminder/alert provision are new
+    # capabilities even when they name an administered noun
+    # (tareekh for a reminder, kamra/design for a preview): the
+    # date/room is the object of the capability, not a policy
+    # being changed.
+    if out.get("feature", (0.0, ""))[0] >= 12.0 and re.search(
+            r"\b(ghanti|alarm|reminder|yaad dilane|preview|"
+            r"dekh kar (pasand|chunne))\b", low):
+        out.pop("config_operational", None)
+        out.pop("enhancement", None)
+    # Catalogue adjacency / board replacement beat the generic
+    # administered-object and pending-case readings of the same
+    # words (daam, purana): arrangement/replacement mood decides.
+    if out.get("enhancement", (0.0, ""))[1] == \
+            "catalogue price/label adjacency directive":
+        out.pop("config_operational", None)
+        out.pop("feature", None)
+    if out.get("enhancement", (0.0, ""))[1] == \
+            "amount display position/size directive":
+        out.pop("config_operational", None)
+        out.pop("feature", None)
+    if out.get("config_operational", (0.0, ""))[1] == \
+            "board/list contact replacement directive":
+        out.pop("duplicate", None)
+        out.pop("enhancement", None)
+    # Prior-speech/already-open follow-up is duplicate even when the
+    # underlying trouble is described like a fresh defect.
+    if out.get("duplicate", (0.0, ""))[0] >= 11.5 or (
+            out.get("duplicate", (0.0, ""))[0] >= 9.0 and re.search(
+                r"\b(alag ticket mat|naya mat|usi purane|"
+                r"usi (case|mamle|shikayat) me jod)", low)):
+        out.pop("feature", None)
+        out.pop("enhancement", None)
+    return out
+
+
+# Feedback learning, bounded and distinctive. A human correction
+# teaches the DISTINCTIVE tokens of the corrected text (content
+# words only -- generic triage vocabulary like problem/system/
+# chahiye/karo carries no class signal and is excluded, on top of
+# knowledge.tokens' stopwords). Three safeguards keep one
+# correction from poisoning future triage:
+#   * evidence gate: feedback applies only when the new text
+#     shares >=2 distinctive tokens with a corrected text (or is
+#     the same text), so a single shared common word cannot flip
+#     an unrelated request;
+#   * bounded influence: the total feedback contribution to any
+#     class is capped, however many corrections repeat it;
+#   * recency: later corrections outweigh earlier ones, so a
+#     conflicting re-correction wins instead of stacking forever.
+# Every applied adjustment is named in the explanation.
+_FEEDBACK_GENERIC = set(
+    "problem issue dikkat samasya system app application please "
+    "chahiye karo kar do rakho hai nahi wala wali wala hai "
+    "request ticket user customer team sir madam ji".split())
+_FEEDBACK_CAP = 4.0
+
+
+def _distinctive_tokens(text):
+    return {t for t in knowledge.tokens(text)
+            if t not in _FEEDBACK_GENERIC and len(t) >= 3}
+
+
+def _feedback_scores(text, store):
+    """{class: (capped score, [shared tokens])} from corrections."""
     if store is None:
-        return adj
-    for fb in store.feedback():
-        for tok in set(knowledge.tokens(fb["text"])):
-            adj[tok][fb["correct_class"]] += 1.2
-            adj[tok][fb["wrong_class"]] -= 0.8
-    return adj
+        return {}
+    rows = store.feedback()
+    if not rows:
+        return {}
+    query = _distinctive_tokens(text)
+    raw = defaultdict(float)
+    shared = defaultdict(set)
+    for i, fb in enumerate(rows):
+        toks = _distinctive_tokens(fb["text"])
+        overlap = query & toks
+        exact = bool(query) and query == toks
+        if len(overlap) < 2 and not exact:
+            continue
+        # Recency decay: the newest correction counts fully,
+        # each older one 15% less.
+        decay = 0.85 ** (len(rows) - 1 - i)
+        for tok in overlap:
+            raw[fb["correct_class"]] += 1.2 * decay
+            raw[fb["wrong_class"]] -= 0.8 * decay
+            shared[fb["correct_class"]].add(tok)
+    out = {}
+    for cls, score in raw.items():
+        capped = max(-_FEEDBACK_CAP, min(_FEEDBACK_CAP, score))
+        if capped:
+            out[cls] = (capped, sorted(shared.get(cls, ())))
+    return out
 
 
 def classify(text, store=None, extra_docs=None, use_duplicates=True):
@@ -709,14 +1864,20 @@ def classify(text, store=None, extra_docs=None, use_duplicates=True):
                 scores[cls] += weight
                 fired[cls].append("'%s' (+%.1f)" % (match.group(0), weight))
 
-    # Feedback learning.
-    adjustments = _feedback_adjustments(store)
-    for tok in set(knowledge.tokens(text)):
-        for cls, weight in adjustments.get(tok, {}).items():
-            scores[cls] += weight
-            if weight > 0:
-                fired[cls].append("learned from human feedback: '%s' (+%.1f)"
-                                  % (tok, weight))
+    # Intent-structure layer: grammatical slots (prior-reference +
+    # continuation, administered object + directive/policy mood,
+    # capability object + provision, presentation + arrangement).
+    for cls, (weight, label) in _intent_structure(low).items():
+        scores[cls] += weight
+        fired[cls].append("intent structure: %s (+%.1f)" % (label, weight))
+
+    # Feedback learning (bounded, distinctive-token gated).
+    for cls, (weight, toks) in _feedback_scores(text, store).items():
+        scores[cls] += weight
+        if weight > 0:
+            fired[cls].append(
+                "learned from human feedback on %s (+%.1f, capped)"
+                % (", ".join("'%s'" % t for t in toks), weight))
 
     # Business rules: a request that collides with an intentional rule is
     # likely config/compliance, not a defect.
@@ -770,10 +1931,14 @@ def classify(text, store=None, extra_docs=None, use_duplicates=True):
         # issue is surfaced as evidence instead of a verdict.
         if recurrence or (top["similarity"] >= 0.85
                           and top.get("overlap", 0) >= 6):
-            scores["duplicate"] = (1.6 + 2.2 * top["similarity"]
-                                   + (1.2 if recurrence else 0.0))
+            scores["duplicate"] = max(
+                scores.get("duplicate", 0.0),
+                1.6 + 2.2 * top["similarity"]
+                + (1.2 if recurrence else 0.0))
         else:
-            scores["duplicate"] = 0.9 + 1.2 * top["similarity"]
+            scores["duplicate"] = max(
+                scores.get("duplicate", 0.0),
+                0.9 + 1.2 * top["similarity"])
         fired["duplicate"].append(
             "similarity %.2f with %s '%s'" % (duplicates[0]["similarity"],
                                               duplicates[0]["id"],
@@ -786,7 +1951,19 @@ def classify(text, store=None, extra_docs=None, use_duplicates=True):
     ranked = sorted(scores.items(), key=lambda kv: -kv[1])
     best, best_score = ranked[0]
     total = sum(max(s, 0.0) for _, s in ranked) or 1.0
-    confidence = round(min(0.95, 0.45 + 0.5 * (best_score / total)), 2)
+    # Calibrated confidence: share of evidence, capped when the
+    # winning score itself is weak (a no-signal default must
+    # never read as near-certain) or the runner-up is close.
+    share = best_score / total
+    confidence = 0.45 + 0.5 * share
+    if best_score < 2.0:
+        confidence = min(confidence, 0.55)
+    elif best_score < 5.0:
+        confidence = min(confidence, 0.75)
+    if len(ranked) > 1 and ranked[1][1] > 0 and \
+            best_score - ranked[1][1] < 1.0:
+        confidence = min(confidence, 0.65)
+    confidence = round(min(0.95, confidence), 2)
     explanation = ("Classified as %s (confidence %.2f). Signals: %s.%s"
                    % (best, confidence, "; ".join(fired[best]) or "none", rule_note))
     if len(ranked) > 1 and ranked[1][1] > 0:

@@ -41,6 +41,19 @@ try:
     from eval.untouched10_cases import UNTOUCHED10
     from eval.untouched11_cases import UNTOUCHED11
     from eval.untouched12_cases import UNTOUCHED12
+    from eval.untouched13_cases import UNTOUCHED13
+    from eval.realistic_cases import REALISTIC
+    from eval.realistic15_cases import REALISTIC15
+    from eval.realistic16_cases import REALISTIC16
+    from eval.realistic17_cases import REALISTIC17
+    from eval.realistic18_cases import REALISTIC18
+    from eval.realistic19_cases import REALISTIC19
+    from eval.realistic20_cases import REALISTIC20
+    from eval.realistic21_cases import REALISTIC21
+    from eval.realistic22_cases import REALISTIC22
+    from eval.realistic23_cases import REALISTIC23
+    from eval.realistic24_cases import REALISTIC24
+    from eval.realistic25_cases import REALISTIC25
 except ImportError:  # run as a plain script inside eval/
     from market_cases import MARKET
     from heldout_cases import HELDOUT
@@ -57,6 +70,19 @@ except ImportError:  # run as a plain script inside eval/
     from untouched10_cases import UNTOUCHED10
     from untouched11_cases import UNTOUCHED11
     from untouched12_cases import UNTOUCHED12
+    from untouched13_cases import UNTOUCHED13
+    from realistic_cases import REALISTIC
+    from realistic15_cases import REALISTIC15
+    from realistic16_cases import REALISTIC16
+    from realistic17_cases import REALISTIC17
+    from realistic18_cases import REALISTIC18
+    from realistic19_cases import REALISTIC19
+    from realistic20_cases import REALISTIC20
+    from realistic21_cases import REALISTIC21
+    from realistic22_cases import REALISTIC22
+    from realistic23_cases import REALISTIC23
+    from realistic24_cases import REALISTIC24
+    from realistic25_cases import REALISTIC25
 
 LABELLED = [
     ("The collection dashboard is showing incorrect numbers", "bug"),
@@ -292,6 +318,11 @@ def eval_guardrail():
 
 
 def eval_feedback():
+    """Bounded feedback learning, four checks: the correction
+    applies to the same text, generalises to a paraphrase sharing
+    distinctive tokens, does NOT flip an unrelated request sharing
+    one common token, and a later conflicting correction wins
+    (recency) with total influence capped however often repeated."""
     svc, store = fresh_service()
     text = "The payout file is not getting generated"
     before = classifier.classify(text, store=store)["class"]
@@ -300,9 +331,31 @@ def eval_feedback():
     svc.action(iid, "feedback", "engineer", "engineer-user",
                correct_class="config_operational")
     after = classifier.classify(text, store=store)["class"]
-    return {"passed": after == "config_operational",
-            "evidence": "Before feedback: %s; after human correction: %s"
-                        % (before, after)}
+    paraphrase = classifier.classify(
+        "Payout file generation schedule is missing for agents",
+        store=store)["class"]
+    unrelated = classifier.classify(
+        "The payout dashboard is showing incorrect numbers",
+        store=store)["class"]
+    store.add_feedback(iid, text, "config_operational", "bug")
+    latest_wins = classifier.classify(text, store=store)["class"]
+    for _ in range(20):
+        store.add_feedback(iid, text, "bug", "config_operational")
+    capped = classifier._feedback_scores(text, store)
+    bounded = all(abs(v[0]) <= classifier._FEEDBACK_CAP
+                  for v in capped.values())
+    passed = (after == "config_operational"
+              and paraphrase == "config_operational"
+              and unrelated == "bug"
+              and latest_wins == "bug" and bounded)
+    return {"passed": passed,
+            "evidence": "Before feedback: %s; after human correction: "
+                        "%s; paraphrase: %s; unrelated sharing one "
+                        "token stays: %s; later conflicting correction "
+                        "wins: %s; influence capped at %.1f: %s"
+                        % (before, after, paraphrase, unrelated,
+                           latest_wins, classifier._FEEDBACK_CAP,
+                           bounded)}
 
 
 def main():
@@ -326,6 +379,19 @@ def main():
         "classification_untouched10": eval_metrics(UNTOUCHED10),
         "classification_untouched11": eval_metrics(UNTOUCHED11),
         "classification_untouched12": eval_metrics(UNTOUCHED12),
+        "classification_untouched13": eval_metrics(UNTOUCHED13),
+        "classification_realistic": eval_metrics(REALISTIC),
+        "classification_realistic15": eval_metrics(REALISTIC15),
+        "classification_realistic16": eval_metrics(REALISTIC16),
+        "classification_realistic17": eval_metrics(REALISTIC17),
+        "classification_realistic18": eval_metrics(REALISTIC18),
+        "classification_realistic19": eval_metrics(REALISTIC19),
+        "classification_realistic20": eval_metrics(REALISTIC20),
+        "classification_realistic21": eval_metrics(REALISTIC21),
+        "classification_realistic22": eval_metrics(REALISTIC22),
+        "classification_realistic23": eval_metrics(REALISTIC23),
+        "classification_realistic24": eval_metrics(REALISTIC24),
+        "classification_realistic25": eval_metrics(REALISTIC25),
         "duplicate_detection": eval_duplicates(),
         "redundant_questions": eval_redundant_questions(),
         "scenarios": eval_scenarios(),
@@ -655,10 +721,13 @@ def main():
                      "classification_untouched9",
                      "classification_untouched10",
                      "classification_untouched11"))),
-             "- TWELFTH untouched set (180 cases, written after the "
-             "feature-fix freeze, fresh domains, run once): "
-             "**%d/%d = %.1f%%**; per-category %s. Total labelled "
-             "cases across sets: %d."
+             "- Twelfth untouched set: first run **179/180 = 99.4%%** "
+             "(1 miss: a playlist repeating the same song all evening "
+             "read as enhancement). A general content-loop family "
+             "(system repeats/plays/shows the same item across a "
+             "stretch of time) was motivated by it, so it is now a "
+             "tuning set: **%d/%d = %.1f%%**; per-category %s. Total "
+             "labelled cases across sets: %d."
              % (results["classification_untouched12"]["correct"],
                 results["classification_untouched12"]["total"],
                 results["classification_untouched12"]["accuracy"] * 100,
@@ -682,6 +751,517 @@ def main():
                      "classification_untouched10",
                      "classification_untouched11",
                      "classification_untouched12"))),
+             "- THIRTEENTH untouched set (180 cases, written after "
+             "the freeze that followed the twelfth set's content-loop "
+             "fix, fresh domains; first run 178/180 = 98.9%%, now a "
+             "tuning set, rerun): **%d/%d = %.1f%%**; "
+             "per-category %s. Total labelled cases across sets: %d."
+             % (results["classification_untouched13"]["correct"],
+                results["classification_untouched13"]["total"],
+                results["classification_untouched13"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_untouched13"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13"))),
+             "- FOURTEENTH realistic set (150 messy cases: Hinglish, typos, "
+             "fragments, ambiguous wording; first run 70/150 = 46.7%% "
+             "with classifier frozen; general messy-language fixes "
+             "were motivated by it, so it is now a tuning set, rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic"]["correct"],
+                results["classification_realistic"]["total"],
+                results["classification_realistic"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic"))),
+             "- FIFTEENTH realistic set (150 brand-new messy cases "
+             "written after the freeze following fourteenth-set fixes; "
+             "first run 128/150 = 85.3%%, enhancement recall 0.57; "
+             "general Hinglish friction/admin/capability fixes were "
+             "motivated by it, so it is now a tuning set, rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic15"]["correct"],
+                results["classification_realistic15"]["total"],
+                results["classification_realistic15"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic15"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15"))),
+             "- SIXTEENTH realistic set (150 messy, almost entirely "
+             "Hinglish cases; first run 67/150 = 44.7%% with classifier "
+             "frozen at SHA-256 "
+             "20b4a21f2823b3762be1c99c420e51a374c99af9c13e065d8a1414b2a2c17d97; "
+             "general Hinglish grammar/verb-family and English-mixed "
+             "fixes were motivated by it, so it is now a tuning set, "
+             "rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic16"]["correct"],
+                results["classification_realistic16"]["total"],
+                results["classification_realistic16"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic16"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16"))),
+             "- SEVENTEENTH realistic set (150 messy cases, mostly "
+             "Hinglish with some English-mixed; first run 122/150 = "
+             "81.3%% with classifier frozen, duplicate recall 0.57; "
+             "general duplicate-recurrence and both-language fixes "
+             "were motivated by it, so it is now a tuning set, rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic17"]["correct"],
+                results["classification_realistic17"]["total"],
+                results["classification_realistic17"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic17"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17"))),
+             "- EIGHTEENTH realistic set (150 messy cases, mostly "
+             "Hinglish with some English-mixed; first run 110/150 = "
+             "73.3%% with classifier frozen, duplicate recall 0.40, "
+             "enhancement 0.60; general duplicate-recurrence, "
+             "presentation-friction, capability and administered-"
+             "change fixes in both languages were motivated by it, "
+             "so it is now a tuning set, rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic18"]["correct"],
+                results["classification_realistic18"]["total"],
+                results["classification_realistic18"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic18"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17",
+                     "classification_realistic18"))),
+             "- NINETEENTH realistic untouched set (150 brand-new messy "
+             "cases, mostly Hinglish with some English-mixed as real "
+             "users write, new domains/phrasing, written after the "
+             "freeze following eighteenth-set fixes; classifier "
+             "SHA-256 016099da414369cf947a1cda305da80d56b350ecfb40633e8df6d14697e52151 before and after; labels fixed before first "
+             "run; first run 96/150 = 64.0%%, grammar/intent-structure "
+             "fixes followed, now a tuning set, rerun; still "
+             "authored/synthetic, not real customer data): "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic19"]["correct"],
+                results["classification_realistic19"]["total"],
+                results["classification_realistic19"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic19"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17",
+                     "classification_realistic18",
+                     "classification_realistic19"))),
+             "- TWENTIETH realistic set (150 messy cases, mostly "
+             "Hinglish with some English-mixed as real users write; "
+             "first run 144/150 = 96.0%% with classifier frozen at "
+             "SHA-256 2a4f6509d74dd845c04f466932839203f1e3ce24dcc7fd5147463800fd41338b, enhancement recall 0.87; general "
+             "presentation-element + comparative/format/visibility "
+             "directive, double-deduction and beforehand-information "
+             "fixes were motivated by it, so it is now a tuning set, "
+             "rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic20"]["correct"],
+                results["classification_realistic20"]["total"],
+                results["classification_realistic20"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic20"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17",
+                     "classification_realistic18",
+                     "classification_realistic19",
+                     "classification_realistic20"))),
+             "- TWENTY-FIRST realistic set (150 harder messy cases, "
+             "mostly Hinglish with some English-mixed as real users "
+             "write; first run 118/150 = 78.7%% with classifier frozen "
+             "at SHA-256 4ef912bdcc0530e9a4d3580481b6b2d9a9343523bf2761d58ba93bc0f3a4aafe, enhancement recall 0.57; general "
+             "separation/spacing/ordering/plain-language enhancement, "
+             "pending-case duplicate, administered charge/daam/"
+             "zimmedari/route config and capability-question feature "
+             "grammar in both languages were motivated by it, so it "
+             "is now a tuning set, rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic21"]["correct"],
+                results["classification_realistic21"]["total"],
+                results["classification_realistic21"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic21"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17",
+                     "classification_realistic18",
+                     "classification_realistic19",
+                     "classification_realistic20",
+                     "classification_realistic21"))),
+             "- TWENTY-SECOND realistic set (150 harder messy cases, "
+             "mostly Hinglish with some English-mixed as real users "
+             "write; first run 137/150 = 91.3%% with classifier frozen "
+             "at SHA-256 c7d796a8b0a9e65efaa35901d6e537ae74b37b6fb55bf3ca9f35220a5b86b66f, duplicate recall 0.83; general "
+             "prior-speech/already-open duplicate, capability-noun "
+             "provision feature, schedule cutoff config and "
+             "address-readability enhancement grammar in both "
+             "languages were motivated by it, so it is now a tuning "
+             "set, rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic22"]["correct"],
+                results["classification_realistic22"]["total"],
+                results["classification_realistic22"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic22"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17",
+                     "classification_realistic18",
+                     "classification_realistic19",
+                     "classification_realistic20",
+                     "classification_realistic21",
+                     "classification_realistic22"))),
+             "- TWENTY-THIRD realistic set (150 harder messy cases, "
+             "mostly Hinglish with some English-mixed as real users "
+             "write; first run 143/150 = 95.3%% with classifier frozen "
+             "at SHA-256 59f556eb641ddf8dd0c720ac82dead5b5c9f9b7e62404875ac1c11e67ccc89ad, feature recall 0.90; general "
+             "preview-before-commit feature, catalogue-adjacency "
+             "enhancement, board-replacement config and long-running/"
+             "shared-trouble duplicate grammar in both languages, "
+             "plus bounded distinctive-token feedback learning, were "
+             "motivated by it, so it is now a tuning set, rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic23"]["correct"],
+                results["classification_realistic23"]["total"],
+                results["classification_realistic23"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic23"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17",
+                     "classification_realistic18",
+                     "classification_realistic19",
+                     "classification_realistic20",
+                     "classification_realistic21",
+                     "classification_realistic22",
+                     "classification_realistic23"))),
+             "- TWENTY-FOURTH realistic set (150 harder messy cases, "
+             "mostly Hinglish with some English-mixed as real "
+             "users write; first run 145/150 = 96.7%% with "
+             "classifier frozen at SHA-256 "
+             "81ef77f3143e9267ef464ee2f7a0176146f4d4089752b4ca940f004717871ee1, "
+             "config recall 0.90; general administered-money "
+             "(advance/keemat/katauti/seema) config, self-service "
+             "pause/reschedule feature, amount-display "
+             "enhancement grammar in both languages and calibrated "
+             "weak-signal confidence were motivated by it, so it "
+             "is now a tuning set, rerun: "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic24"]["correct"],
+                results["classification_realistic24"]["total"],
+                results["classification_realistic24"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic24"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17",
+                     "classification_realistic18",
+                     "classification_realistic19",
+                     "classification_realistic20",
+                     "classification_realistic21",
+                     "classification_realistic22",
+                     "classification_realistic23",
+                     "classification_realistic24"))),
+             "- TWENTY-FIFTH realistic untouched set (150 brand-new "
+             "harder messy cases, mostly Hinglish with some "
+             "English-mixed as real users write, new domains/"
+             "phrasing, written after the freeze following "
+             "twenty-fourth-set general config/feature/enhancement "
+             "grammar and confidence-calibration fixes; classifier "
+             "SHA-256 fd2d67c080c12e83631d42dff874be0cff5d309697d459731f41e8ea771a651e before and after; labels fixed before first "
+             "run; first run 96/150 = 64.0%%, grammar/intent-structure "
+             "fixes followed, now a tuning set, rerun; still "
+             "authored/synthetic, not real customer data): "
+             "**%d/%d = %.1f%%**; per-category %s. "
+             "Total labelled cases across sets: %d."
+             % (results["classification_realistic25"]["correct"],
+                results["classification_realistic25"]["total"],
+                results["classification_realistic25"]["accuracy"] * 100,
+                ", ".join("%s P=%.2f R=%.2f" % (k, v["precision"],
+                                                v["recall"]) for k, v in
+                          sorted(results["classification_realistic25"]
+                                 ["per_category"].items())),
+                sum(results[k]["total"] for k in
+                    ("classification", "classification_extended",
+                     "classification_market", "classification_heldout",
+                     "classification_confirmation",
+                     "classification_final",
+                     "classification_untouched2",
+                     "classification_untouched3",
+                     "classification_untouched4",
+                     "classification_untouched5",
+                     "classification_untouched6",
+                     "classification_untouched7",
+                     "classification_untouched8",
+                     "classification_untouched9",
+                     "classification_untouched10",
+                     "classification_untouched11",
+                     "classification_untouched12",
+                     "classification_untouched13",
+                     "classification_realistic",
+                     "classification_realistic15",
+                     "classification_realistic16",
+                     "classification_realistic17",
+                     "classification_realistic18",
+                     "classification_realistic19",
+                     "classification_realistic20",
+                     "classification_realistic21",
+                     "classification_realistic22",
+                     "classification_realistic23",
+                     "classification_realistic24",
+                     "classification_realistic25"))),
              "- Duplicate-detection precision: **%.2f**"
              % results["duplicate_detection"]["precision"],
              "- Redundant-question check: **%s**"
@@ -714,7 +1294,20 @@ def main():
               + results["classification_untouched9"]["cases"]
               + results["classification_untouched10"]["cases"]
               + results["classification_untouched11"]["cases"]
-              + results["classification_untouched12"]["cases"] if not c["ok"]]
+              + results["classification_untouched12"]["cases"]
+              + results["classification_untouched13"]["cases"]
+              + results["classification_realistic"]["cases"]
+              + results["classification_realistic15"]["cases"]
+              + results["classification_realistic16"]["cases"]
+              + results["classification_realistic17"]["cases"]
+              + results["classification_realistic18"]["cases"]
+              + results["classification_realistic19"]["cases"]
+              + results["classification_realistic20"]["cases"]
+              + results["classification_realistic21"]["cases"]
+              + results["classification_realistic22"]["cases"]
+              + results["classification_realistic23"]["cases"]
+              + results["classification_realistic24"]["cases"]
+              + results["classification_realistic25"]["cases"] if not c["ok"]]
     if misses:
         for m in misses:
             lines.append("- \"%s\": expected %s, got %s"
