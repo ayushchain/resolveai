@@ -1,224 +1,103 @@
-# ResolveAI — Autonomous AI Product & Engineering Agent
+# ResolveAI — Autonomous Artificial Intelligence Product and Engineering Agent
 
-An AI-native platform that takes responsibility for internal product/engineering
-requests end-to-end: it gathers context conversationally (no fixed questionnaire),
-classifies the request with an explanation, investigates bugs against a real
-sandbox application using tools (logs, DB, config, source code), proposes and
-test-validates fixes as PR artifacts for human approval, behaves like a product
-manager for feature requests (versioned PRDs, conflict handling, tickets), and
-owns follow-ups until the requester validates closure. Every decision is written
-to an append-only, hash-chained audit log.
+ResolveAI is an artificial intelligence platform that manages internal product and engineering requests throughout their lifecycle. It elicits context through dialogue rather than a fixed questionnaire, classifies each request with an explanation, investigates defects in a sandbox application using logs, database records, configuration, and source code, proposes and test-validates remedies as pull-request artifacts for human approval, supports feature requests through versioned product requirement documents (PRDs), conflict handling, and engineering tickets, and follows up until the requester validates closure. Every decision is recorded in an append-only, hash-chained audit log.
 
-**No API key required.** The platform runs end-to-end with a built-in
-deterministic "OfflineBrain" (transparent rule/reasoning engine over the sandbox
-domain). If `GEMINI_API_KEY` or `OPENAI_API_KEY` is set, the LLM may *propose*
-classifications — output is schema-validated and discarded with fallback to the
-offline brain on any invalid response. Latency and estimated cost are tracked
-per call.
+**No application programming interface (API) key is required.** The platform operates end to end using a built-in deterministic "OfflineBrain," a transparent rule- and reasoning-based engine for the sandbox domain. If `GEMINI_API_KEY` or `OPENAI_API_KEY` is configured, the large language model (LLM) may *propose* classifications; each output is schema-validated and discarded, with fallback to the offline engine, if the response is invalid. Latency and estimated cost are recorded for each call.
 
 **Author:** Ayush Raj
 
-## The real problem
+**Correspondence:** ayush08nitp@gmail.com
 
-Internal teams do not receive clean tickets. They receive messy
-Hinglish/English messages -- "kal ki shikayat ke baad bhi koi dekhne
-nahi aaya" (a duplicate follow-up, not a new bug), "ravivaar ki
-chhutti ab shanivaar ko hogi" (a config/admin change, not a defect),
-"grahak udhaar khud dekh sake aisa karo" (a new capability, not a
-complaint). Keyword triage misroutes these: follow-ups become fresh
-bugs, admin changes become defects, and intentional compliance rules
-get "fixed". ResolveAI parses intent structure instead -- prior
-reference + continuation status, administered object + directive/
-policy mood, capability object + provision mood, presentation object
-+ arrangement -- in both languages, explains every classification,
-investigates bugs with evidence, and owns follow-ups to validated
-closure. Honest limit: evaluation sets are authored/synthetic, not
-real customer data; messy-set scores are a smoke signal, and
-real-world accuracy must be measured on real tickets with human
-review of low-confidence and duplicate decisions.
+## Problem Statement
 
-## Who it is for
+Internal teams rarely receive well-structured tickets. Requests frequently arrive as informal code-mixed Hindi–English (Hinglish) messages: "kal ki shikayat ke baad bhi koi dekhne nahi aaya" (a duplicate follow-up rather than a new defect), "ravivaar ki chhutti ab shanivaar ko hogi" (a configuration or administrative change rather than a defect), and "grahak udhaar khud dekh sake aisa karo" (a request for a new capability rather than a complaint). Keyword-based triage misroutes such requests: follow-ups are treated as new defects, administrative changes are classified as defects, and intentional compliance rules may be incorrectly "corrected." ResolveAI instead analyses intent structure—prior reference and continuation status, administered object and directive or policy mood, capability object and provision mood, and presentation object and arrangement—in both languages. It explains every classification, investigates defects using evidence, and follows up until closure is validated.
 
-Internal product/engineering teams drowning in vague requests: "dashboard
-numbers look wrong", "we need AI for productivity", "fix this, calls stop
-after 7 PM". ResolveAI asks only the missing questions, classifies with a
-visible explanation, investigates with evidence before assigning anyone,
-and never silently fixes something that is actually a compliance rule.
+**Limitations.** The evaluation sets are authored and synthetic rather than drawn from real customer data. Scores on informal-language sets should therefore be interpreted as preliminary evidence, not as a production benchmark. Accuracy in deployment must be measured on real tickets, with human review of low-confidence and duplicate decisions.
 
-## Measured results (offline, reproducible)
+## Intended Users
 
-Run `python3 eval/run_eval.py` — numbers are generated, not hand-written:
+The system is intended for internal product and engineering teams that receive underspecified requests such as "dashboard numbers look wrong," "we need AI for productivity," and "fix this, calls stop after 7 PM." ResolveAI asks only the questions necessary to obtain missing information, presents a visible explanation for each classification, investigates using evidence before assigning responsibility, and does not silently alter a requirement that constitutes a compliance rule.
 
-- Classification, tested hard on 4116 synthetic authored tickets
-  (not real customer data; every miss listed in `eval/RESULTS.md`):
-  40/40 original+extended; 170/170 market-style tuning set
-  (baseline 132/170 before its fixes); a fresh-domain held-out set
-  first scored only 47/150 = 31.3%, exposing narrow keyword coverage
-  -- after general fixes it is 150/150, now a tuning result; an
-  adversarial/Hinglish set first scored 63/100, now 100/100 after
-  general Hinglish/friction/admin fixes, also tuning; a first
-  untouched set scored 44/56 = 78.6% (enhancement recall 0.33),
-  prompting classifier v2 general fixes (present-tense friction,
-  imperative admin operations, duplicate synonym normalisation;
-  a trained Naive Bayes vote was tested and rejected -- it lowered
-  accuracy); and a second untouched set scored 82/90 = 91.1%
-  (config recall 0.80), prompting config-focused general fixes
-  (administered rates/fees/quotas, zone/shift allocation, intake
-  blocking); a third untouched set scored 79/90 = 87.8%
-  (enhancement recall 0.75), prompting enhancement-focused general
-  fixes (layout/ordering friction, visual-presentation friction,
-  redundant effort, Hinglish size/visibility); a fourth untouched set
-  scored 82/90 = 91.1% (duplicate recall 0.80), prompting
-  duplicate-focused general fixes (synonym lookup before stemming,
-  containment overlap, Hinglish recurrence, precision guard so fresh
-  bugs resembling past issues are not swallowed); and a **fifth
-  untouched set scored 85/90 = 94.4% (config recall 0.75),
-  prompting one comprehensive final-pass audit of every category
-  (allocation/hours/administered-value/only-role config;
-  double-booking, forced-behaviour and data-loss defects;
-  capability-absence features; layout imperatives); and a
-  sixth untouched set of 180 cases scored 168/180 = 93.3%
-  (feature recall 0.82 -- bare "need <noun>" / "ask for"
-  phrasing), prompting feature-focused general fixes
-  (people-subject need/ask-for capability requests, wish/question/
-  let-users forms, form-asks friction narrowed to system
-  subjects); a seventh untouched set of 180 cases scored
-  171/180 = 95.0% (9 misses: system looping/double-selling read
-  as friction, capability questions with novel subjects,
-  disorderly presentation, reschedule/rotate imperatives,
-  explicit same-issue duplicates), prompting general families
-  for those; an eighth untouched set scored 177/180 = 98.3%
-  (bug recall 0.92), prompting bug-boundary general families
-  (conflict acceptance, stale records still shown, action past
-  a deadline/cancellation boundary); a ninth untouched set
-  scored 175/180 = 97.2% (5 boundary misses: overlapping use
-  of one physical resource, stuck reading, let-people
-  capability, too dim to read, minimum age), prompting
-  general boundary families; a tenth untouched set scored
-  171/180 = 95.0% (enhancement recall 0.89), prompting one
-  comprehensive deep pass over every category (stuck-display
-  defects, people ask-to / should-offer capability requests,
-  hides-at-end / form-asks-every-visit / per-unit / truncation
-  friction, move-to-slot / block-during-maintenance config);
-  an eleventh untouched set scored 172/180 = 95.6% (feature
-  recall 0.86), prompting general families for people ask-to
-  capability verbs, lists-below ordering and per-unit price
-  presentation; a twelfth untouched set first scored
-  179/180 = 99.4% (1 miss: a playlist repeating the same song
-  all evening read as enhancement), prompting a general
-  content-loop family, so it is now a tuning set at 180/180;
-  a thirteenth untouched set of 180 clean fresh-domain cases,
-  written after that freeze and run once, first scored
-  178/180 = 98.9% (2 misses listed; later general fixes made it a
-  tuning set, rerun 180/180); and a
-  **fourteenth realistic untouched set of 150 deliberately messy
-  cases (Hinglish, typos, fragments, ambiguous wording, varied
-  domains/lengths; labels fixed before its first run, classifier
-  frozen) scored only 70/150 = 46.7%** (bug recall 0.90,
-  feature 0.57, config 0.53, enhancement 0.33, duplicate 0.00;
-  all 80 misses listed). a fifteenth realistic set of 150 messy cases, written after that freeze and run once, scored 128/150 = 85.3% (enhancement recall 0.57; general Hinglish friction/admin/capability fixes followed, so it is now a tuning set rerun at 150/150); and a sixteenth realistic set of 150 messy, almost entirely Hinglish cases, written after that freeze and run once, scored only 67/150 = 44.7% (bug recall 0.93, duplicate 0.50, feature 0.30, config 0.27, enhancement 0.23; 83 misses listed); general Hinglish grammar/verb-family and English-mixed fixes followed, so it is now a tuning set rerun at 150/150; and a seventeenth realistic set of 150 messy cases, mostly Hinglish with some English-mixed, written after that freeze and run once, scored 122/150 = 81.3% (bug recall 0.97, feature 0.90, config 0.83, enhancement 0.80, duplicate 0.57; 28 misses listed); general duplicate-recurrence and both-language fixes followed, so it is now a tuning set rerun at 150/150; and an eighteenth realistic set of 150 messy cases, written after that freeze and run once, scored 110/150 = 73.3% (duplicate recall 0.40, enhancement 0.60; general duplicate/presentation/capability/admin fixes in both languages followed, so it is now a tuning set rerun at 150/150); and a nineteenth realistic set of 150 messy cases, written after that freeze and run once, scored 96/150 = 64.0% (config recall 0.33, duplicate 0.23; grammar/intent-structure fixes followed -- prior-reference + continuation for duplicate follow-ups, administered object + directive/policy mood for config changes, capability object + provision mood for features, presentation object + arrangement for enhancements -- so it is now a tuning set rerun at 150/150); and a twentieth realistic set of 150 messy cases, mostly Hinglish with some English-mixed as real users write, written after that freeze and run once, scored 144/150 = 96.0% (bug recall 0.97, feature 0.97, enhancement 0.87, config 1.00, duplicate 1.00; 6 misses listed); general presentation-element + comparative/format/visibility directive, double-deduction and beforehand-information fixes were motivated by it, so it is now a tuning set rerun at 150/150; and a twenty-first realistic set of 150 harder messy cases, written after that freeze and run once, scored 118/150 = 78.7% (enhancement recall 0.57; general separation/spacing/ordering/plain-language enhancement, pending-case duplicate, administered charge/daam/zimmedari/route config and capability-question feature grammar in both languages followed, so it is now a tuning set rerun at 150/150); and a twenty-second realistic set of 150 harder messy cases, written after that freeze and run once, scored 137/150 = 91.3% (duplicate recall 0.83; general prior-speech/already-open duplicate, capability-noun provision feature, schedule-cutoff config and address-readability enhancement grammar in both languages followed, so it is now a tuning set rerun at 150/150); and a twenty-third realistic set of 150 harder messy cases, written after that freeze and run once, scored 143/150 = 95.3% (feature recall 0.90; general preview-before-commit feature, catalogue-adjacency enhancement, board-replacement config and long-running/shared-trouble duplicate grammar in both languages, plus bounded distinctive-token feedback learning, followed, so it is now a tuning set rerun at 150/150); and a twenty-fourth realistic set of 150 harder messy cases, mostly Hinglish with some English-mixed as real users write, written after that freeze and run once, scored 145/150 = 96.7% (bug recall 1.00, feature 0.97, enhancement 0.97, config 0.90, duplicate 1.00; 5 misses listed); general administered-money (advance/keemat/katauti/seema) config, self-service pause/reschedule feature, amount-display enhancement grammar in both languages and calibrated weak-signal confidence followed, so it is now a tuning set rerun at 150/150; and a brand-new twenty-fifth realistic untouched set of 150 harder messy cases, mostly Hinglish with some English-mixed as real users write, new domains/phrasing, written after that freeze and run once, scored **146/150 = 97.3%** (bug recall 0.97, feature 1.00, enhancement 0.93, config 1.00, duplicate 0.97; 4 misses listed, not tuned on). That twenty-fifth-set number -- not the clean-set scores -- is the honest headline for messy Hinglish/English-mixed tickets; enhancement phrasing variants remain weakest, and the set is still authored/synthetic with intent structures similar to earlier sets, not real customer data, so real-world accuracy will differ. Synthetic sets
-  are a smoke signal, not a production benchmark
-  (see `docs/LIMITATIONS.md`).
-- Demo: `demo/resolveai-demo.mp4` (88s with voice-over, generated
-  from live scenario output by `demo/make_demo.py --voiceover`;
-  GIF + poster + narration script alongside).
-- Duplicate-detection precision: 1.00 on the eval cases.
-- All 5 demo scenarios pass end-to-end; wrong-LLM-output guardrail and
-  bounded human-feedback learning checks pass (paraphrase generalises,
-  unrelated sharing one token does not flip, latest correction wins,
-  influence capped).
-- 41 unit tests; the single failure is the seeded sandbox bug the agent's
-  patch is validated against (by design, explained below).
+## Evaluation Results (Offline and Reproducible)
 
-## Run it (<5 steps, zero installs — Python 3 standard library only)
+Execute `python3 eval/run_eval.py` to reproduce the results. The reported figures are generated by the evaluation procedure rather than entered manually.
+
+- **Classification.** Evaluation was conducted on 4116 authored synthetic tickets (not real customer data; every error is listed in `eval/RESULTS.md`): 40/40 on the original and extended sets; 170/170 on the market-style tuning set (baseline 132/170 before the corresponding revisions); a new-domain held-out set initially scored 47/150 = 31.3%, exposing narrow keyword coverage, and reached 150/150 after general revisions, thereafter constituting a tuning result; an adversarial and Hinglish set initially scored 63/100 and reached 100/100 after general Hinglish, friction, and administrative revisions, likewise thereafter constituting a tuning set; a first held-out set scored 44/56 = 78.6% (enhancement recall 0.33), prompting classifier version 2 general revisions (present-tense friction, imperative administrative operations, and duplicate-synonym normalisation; a trained Naive Bayes vote was evaluated and rejected because it reduced accuracy); a second held-out set scored 82/90 = 91.1% (configuration recall 0.80), prompting configuration-focused general revisions (administered rates, fees, and quotas; zone and shift allocation; and intake blocking); a third held-out set scored 79/90 = 87.8% (enhancement recall 0.75), prompting enhancement-focused general revisions (layout and ordering friction, visual-presentation friction, redundant effort, and Hinglish size and visibility expressions); a fourth held-out set scored 82/90 = 91.1% (duplicate recall 0.80), prompting duplicate-focused general revisions (synonym lookup before stemming, containment overlap, Hinglish recurrence, and a precision safeguard ensuring that new defects resembling earlier issues are not incorrectly subsumed); a **fifth held-out set scored 85/90 = 94.4% (configuration recall 0.75)**, prompting a comprehensive final audit of every category (allocation, hours, administered values, and role-specific configuration; double-booking, forced behaviour, and data-loss defects; capability-absence features; and layout imperatives); a sixth held-out set of 180 cases scored 168/180 = 93.3% (feature recall 0.82, principally bare "need <noun>" and "ask for" phrasing), prompting feature-focused general revisions (person-subject need and ask-for capability requests, wish, question, and let-users forms, and restriction of form-request friction to system subjects); a seventh held-out set of 180 cases scored 171/180 = 95.0% (9 errors: system looping and double-selling interpreted as friction, capability questions with novel subjects, disorderly presentation, rescheduling and rotation imperatives, and explicit same-issue duplicates), prompting general rule families for those cases; an eighth held-out set scored 177/180 = 98.3% (defect recall 0.92), prompting defect-boundary rule families (conflict acceptance, stale records remaining visible, and action after a deadline or cancellation boundary); a ninth held-out set scored 175/180 = 97.2% (5 boundary errors: overlapping use of one physical resource, a stuck reading, let-people capability requests, insufficient brightness for reading, and minimum age), prompting general boundary rule families; a tenth held-out set scored 171/180 = 95.0% (enhancement recall 0.89), prompting a comprehensive revision across all categories (stuck-display defects, people ask-to and should-offer capability requests, hides-at-end, form-requests-on-every-visit, per-unit and truncation friction, and move-to-slot and block-during-maintenance configuration); an eleventh held-out set scored 172/180 = 95.6% (feature recall 0.86), prompting general rule families for people ask-to capability verbs, lists-below ordering, and per-unit price presentation; a twelfth held-out set initially scored 179/180 = 99.4% (1 error: a playlist repeating the same song throughout the evening was interpreted as an enhancement), prompting a general content-loop rule family, after which it became a tuning set at 180/180; a thirteenth held-out set of 180 well-formed new-domain cases, written after that freeze and evaluated once, initially scored 178/180 = 98.9% (2 errors listed; subsequent general revisions made it a tuning set, rerun at 180/180); a **fourteenth realistic held-out set of 150 deliberately informal cases (Hinglish, typographical errors, fragments, ambiguous wording, and varied domains and lengths; labels fixed before its first evaluation and the classifier frozen) scored 70/150 = 46.7%** (defect recall 0.90, feature 0.57, configuration 0.53, enhancement 0.33, duplicate 0.00; all 80 errors listed); a fifteenth realistic set of 150 informal cases, written after that freeze and evaluated once, scored 128/150 = 85.3% (enhancement recall 0.57; general Hinglish friction, administrative, and capability revisions followed, after which it became a tuning set rerun at 150/150); a sixteenth realistic set of 150 informal, almost entirely Hinglish cases, written after that freeze and evaluated once, scored 67/150 = 44.7% (defect recall 0.93, duplicate 0.50, feature 0.30, configuration 0.27, enhancement 0.23; 83 errors listed), after which general Hinglish grammar, verb-family, and English-mixed revisions were introduced and the set became a tuning set rerun at 150/150; a seventeenth realistic set of 150 informal cases, predominantly Hinglish with some English mixing, written after that freeze and evaluated once, scored 122/150 = 81.3% (defect recall 0.97, feature 0.90, configuration 0.83, enhancement 0.80, duplicate 0.57; 28 errors listed), after which general duplicate-recurrence and bilingual revisions were introduced and the set became a tuning set rerun at 150/150; an eighteenth realistic set of 150 informal cases, written after that freeze and evaluated once, scored 110/150 = 73.3% (duplicate recall 0.40, enhancement 0.60; general duplicate, presentation, capability, and administrative revisions in both languages followed, after which it became a tuning set rerun at 150/150); a nineteenth realistic set of 150 informal cases, written after that freeze and evaluated once, scored 96/150 = 64.0% (configuration recall 0.33, duplicate 0.23; grammar and intent-structure revisions followed—prior reference and continuation for duplicate follow-ups, administered object and directive or policy mood for configuration changes, capability object and provision mood for features, and presentation object and arrangement for enhancements—after which it became a tuning set rerun at 150/150); a twentieth realistic set of 150 informal cases, predominantly Hinglish with some English mixing in the form used by real requesters, written after that freeze and evaluated once, scored 144/150 = 96.0% (defect recall 0.97, feature 0.97, enhancement 0.87, configuration 1.00, duplicate 1.00; 6 errors listed), after which general presentation-element and comparative, format, and visibility directives, double-deduction handling, and beforehand-information revisions were introduced and the set became a tuning set rerun at 150/150; a twenty-first realistic set of 150 more difficult informal cases, written after that freeze and evaluated once, scored 118/150 = 78.7% (enhancement recall 0.57; general separation, spacing, ordering, and plain-language enhancement rules, pending-case duplicate handling, administered charge, daam, zimmedari, and route configuration, and capability-question feature grammar in both languages followed, after which it became a tuning set rerun at 150/150); a twenty-second realistic set of 150 more difficult informal cases, written after that freeze and evaluated once, scored 137/150 = 91.3% (duplicate recall 0.83; general prior-speech and already-open duplicate handling, capability-noun provision features, schedule-cutoff configuration, and address-readability enhancement grammar in both languages followed, after which it became a tuning set rerun at 150/150); a twenty-third realistic set of 150 more difficult informal cases, written after that freeze and evaluated once, scored 143/150 = 95.3% (feature recall 0.90; general preview-before-commit features, catalogue-adjacency enhancements, board-replacement configuration, and long-running and shared-trouble duplicate grammar in both languages, together with bounded distinctive-token feedback learning, followed, after which it became a tuning set rerun at 150/150); a twenty-fourth realistic set of 150 more difficult informal cases, predominantly Hinglish with some English mixing in the form used by real requesters, written after that freeze and evaluated once, scored 145/150 = 96.7% (defect recall 1.00, feature 0.97, enhancement 0.97, configuration 0.90, duplicate 1.00; 5 errors listed), after which general administered-money (advance, keemat, katauti, and seema) configuration, self-service pause and rescheduling features, amount-display enhancement grammar in both languages, and calibrated weak-signal confidence were introduced and the set became a tuning set rerun at 150/150; and a new twenty-fifth realistic held-out set of 150 more difficult informal cases, predominantly Hinglish with some English mixing in the form used by real requesters and incorporating new domains and phrasing, written after that freeze and evaluated once, scored **146/150 = 97.3%** (defect recall 0.97, feature 1.00, enhancement 0.93, configuration 1.00, duplicate 0.97; 4 errors listed and not used for tuning). The twenty-fifth-set result—rather than the scores on well-formed sets—is the appropriate headline measure for informal Hinglish and English-mixed tickets. Enhancement phrasing variants remain the weakest category. Because the set remains authored and synthetic, with intent structures similar to those in earlier sets rather than derived from real customer data, accuracy in deployment will differ. Synthetic evaluation provides preliminary evidence and does not constitute a production benchmark (see `docs/LIMITATIONS.md`).
+- **Demonstration:** `demo/resolveai-demo.mp4` (88s with voice-over, generated from live scenario output by `demo/make_demo.py --voiceover`; an animated GIF, poster, and narration script are provided alongside it).
+- **Duplicate detection:** precision of 1.00 on the evaluation cases.
+- **Demonstration scenarios:** all 5 scenarios pass end to end. The safeguards against incorrect LLM output and the bounded human-feedback learning mechanism also pass their checks: paraphrases generalise, an unrelated request sharing one token does not change the classification, the latest correction takes precedence, and feedback influence is capped.
+- **Unit tests:** 41 unit tests are provided. The single failure corresponds to the deliberately seeded sandbox defect against which the agent's proposed patch is validated, as explained below.
+
+## Installation and Execution
+
+No additional installation is required beyond Python 3; the implementation uses only the Python standard library.
 
 ```bash
 python3 server.py          # -> http://localhost:8000
 ```
 
-That's it. Open the URL, click a scenario button (or type a problem),
-answer the agent's questions (suggestion chips help), switch roles to approve
-PRDs/PRs, and watch classification, investigation evidence, PRD versions,
-follow-ups and the audit log update live.
+Open the specified URL, select a scenario or enter a request, respond to the agent's questions (suggestion chips are provided), and switch roles to approve PRDs and pull requests. The classification, investigation evidence, PRD versions, follow-ups, and audit log update in real time.
 
-Optional LLM: `cp .env.example .env` and add a Gemini/OpenAI key.
+An LLM may optionally be configured by executing `cp .env.example .env` and adding a Gemini or OpenAI API key.
 
-## Tests & evaluation
+## Testing and Evaluation
 
 ```bash
-python3 -m unittest discover -s tests -v   # sandbox + agent suites
-python3 eval/run_eval.py                   # writes eval/results.json + RESULTS.md
+python3 -m unittest discover -s tests -v   # sandbox and agent test suites
+python3 eval/run_eval.py                   # writes eval/results.json and RESULTS.md
 ```
 
-Note: `tests.test_sandbox.test_dashboard_uses_ist_day_boundary` **fails on the
-seeded sandbox bug by design** — that failing test is what the agent's fix is
-validated against on a working copy (it passes after the patch). All other
-tests pass; see `eval/RESULTS.md` for measured numbers.
+**Note:** `tests.test_sandbox.test_dashboard_uses_ist_day_boundary` **fails by design on the seeded sandbox defect**. This failing test provides the criterion against which the agent's proposed remedy is validated on a working copy; the test passes after the patch is applied. All other tests pass. See `eval/RESULTS.md` for the measured results.
 
-## How it works
+## System Design
 
 | Capability | Implementation |
 |---|---|
-| A. Requirement gathering | `agent/conversation.py` — slot extraction from whatever the user volunteers, dynamic next-question choice, vagueness challenged, answered slots never re-asked, sufficiency check before acting |
-| B. Classification | `agent/classifier.py` — bug / feature / enhancement / config-operational / duplicate with signals, confidence, runner-up; re-classification on new evidence (Scenario 3) |
-| C. Autonomous bug resolution | `agent/investigator.py` + `agent/tools.py` — reproduce, query logs/DB/config/code, ranked hypotheses with evidence, patch diff, tests on a working copy, PR artifact for human approval, escalation with full report. Never modifies production; ticket is not the default |
-| D. Product requirement management | `agent/product.py` — PRD with problem/users/impact/alternatives/edge cases/acceptance criteria/metrics, versioning without overwriting, stakeholder approval, engineering tickets |
-| E. Ownership & follow-ups | `agent/service.py` — ticket store, follow-up engine (pending approvals, missing info, status checks), requester validation, reopen on failure, hash-chained audit (`agent/store.py`) |
-| F. Knowledge & learning | `agent/knowledge.py` — past issues, product docs, business-rules registry (BR-1…BR-4), TF-IDF duplicate detection, bounded distinctive-token human-feedback learning in the classifier |
-| Technical expectations | Persistent SQLite state across conversations, tool calling with contracts, RBAC (`agent/rbac.py`), human-in-the-loop approvals, failure handling + LLM guardrail, eval framework, latency/cost tracking |
-| Sandbox sample app | `sandbox/` — mini collections platform: seeded UTC-vs-IST dashboard bug, compliance calling window, WhatsApp template failure, no report download |
+| A. Requirement elicitation | `agent/conversation.py` — extraction of information volunteered by the user, dynamic selection of the next question, identification of underspecification, avoidance of repeated questions for answered fields, and a sufficiency check before action |
+| B. Classification | `agent/classifier.py` — classification as defect, feature, enhancement, configuration or operational request, or duplicate, with supporting signals, confidence, and the runner-up category; reclassification when new evidence becomes available (Scenario 3) |
+| C. Autonomous defect resolution | `agent/investigator.py` and `agent/tools.py` — reproduction, examination of logs, database records, configuration, and code, ranked hypotheses supported by evidence, patch diff, tests on a working copy, a pull-request artifact for human approval, and escalation with a complete report. The system never modifies production, and creating a ticket is not the default response |
+| D. Product requirement management | `agent/product.py` — PRDs specifying the problem, users, impact, alternatives, edge cases, acceptance criteria, and metrics; versioning without overwriting; stakeholder approval; and engineering tickets |
+| E. Ownership and follow-up | `agent/service.py` — ticket store, follow-up engine for pending approvals, missing information, and status enquiries, requester validation, reopening after failure, and a hash-chained audit log (`agent/store.py`) |
+| F. Knowledge and learning | `agent/knowledge.py` — records of prior issues, product documentation, a business-rules registry (BR-1…BR-4), TF-IDF duplicate detection, and bounded distinctive-token human-feedback learning in the classifier |
+| Technical requirements | Persistent SQLite state across conversations, tool invocation under explicit contracts, role-based access control (RBAC; `agent/rbac.py`), human-in-the-loop approval, failure handling with an LLM safeguard, an evaluation framework, and latency and cost tracking |
+| Sandbox application | `sandbox/` — a small collections platform containing a seeded UTC-versus-IST dashboard defect, a compliance calling window, a WhatsApp template failure, and the absence of report downloading |
 
-### Demo scenarios
+### Demonstration Scenarios
 
-Use the scenario buttons in the UI (they seed the conversation; the agent does
-the real work):
+The scenario controls in the user interface initialise each conversation; the subsequent analysis is performed by the agent.
 
-1. **Ambiguous Bug** — "dashboard showing incorrect numbers" → questions →
-   reproduction (₹53,949 shown vs ₹66,449 true IST total) → hypotheses
-   (timezone supported; stale cache and duplicates refuted with evidence) →
-   patch → tests pass on working copy → PR artifact.
-2. **Ambiguous Requirement** — "We need AI to improve agent productivity" →
-   vagueness challenged → problem/users/impact gathered → PRD with alternatives
-   and success metrics, no unsupported assumptions baked in.
-3. **Incorrect Initial Classification** — "cannot call after 7 PM, fix this" →
-   starts as apparent bug → evidence (compliance-flagged config, BR-1, dialer
-   logs) → reclassified config/compliance, no fix attempted, options ticket.
-   Compliance config changes are refused for every role, with explanation.
-4. **Conflicting Information** — download-reports PRD; stakeholder A: "PDF
-   only", stakeholder B: "Excel/CSV, PDF useless" → conflict flagged, both
-   preserved, approval blocked → explicit resolution (choose / support both) →
-   new PRD version carrying the decision → approval → tickets.
-5. **Failed Autonomous Resolution** — disclosed fault injection: first fix
-   attempt uses a wrong +5h offset → sandbox tests genuinely fail → agent
-   revisits the hypothesis (IST is +5:30) → corrected patch → tests pass → PR.
+1. **Ambiguous defect** — "dashboard showing incorrect numbers" leads to clarifying questions and reproduction (₹53,949 shown, compared with the correct IST total of ₹66,449), followed by hypotheses (the time-zone explanation is supported, whereas stale-cache and duplicate explanations are refuted by evidence), a patch, successful tests on a working copy, and a pull-request artifact.
+2. **Ambiguous requirement** — "We need AI to improve agent productivity" is identified as underspecified; the problem, users, and impact are elicited, and a PRD containing alternatives and success metrics is produced without unsupported assumptions.
+3. **Incorrect initial classification** — "cannot call after 7 PM, fix this" initially appears to describe a defect. Evidence from the compliance-flagged configuration, business rule BR-1, and dialler logs leads to reclassification as a configuration and compliance matter; no remedy is attempted, and an options ticket is created. Changes to compliance configuration are refused for every role, with an explanation.
+4. **Conflicting information** — in the download-reports PRD, stakeholder A specifies "PDF only," whereas stakeholder B specifies "Excel/CSV, PDF useless." The conflict is identified, both positions are preserved, and approval is blocked until an explicit resolution is selected, such as supporting both formats. A new PRD version records the decision, after which approval and ticket creation proceed.
+5. **Unsuccessful autonomous resolution** — under disclosed fault injection, the first proposed remedy uses an incorrect +5h offset and the sandbox tests fail. The agent revises its hypothesis in light of the correct IST offset of +5:30, produces a corrected patch, the tests pass, and a pull request is prepared.
 
-## Demo walkthrough (5 minutes)
+## Demonstration Procedure (5 Minutes)
 
-1. `python3 server.py`, open http://localhost:8000.
-2. Click **Scenario 1**, answer with the suggestion chips / one rich sentence
-   ("whole team, since this morning, reconciliation blocked"). Show the
-   investigation timeline, evidence numbers and PR diff. Switch role to
-   **engineer**, approve the PR; switch to **requester**, validate closure.
-3. Click **Scenario 3** — show classification history bug → config/compliance.
-4. Click **Scenario 4** — as stakeholder, add the two conflicting requirements
-   (type them in chat), show approval blocked, resolve "support both", approve.
-5. Click **Scenario 5** — show the FAILED test step and hypothesis revision.
-6. Show the audit log + "Run follow-ups"; mention `eval/RESULTS.md` numbers.
+1. Execute `python3 server.py` and open http://localhost:8000.
+2. Select **Scenario 1** and respond using the suggestion chips or a single detailed sentence ("whole team, since this morning, reconciliation blocked"). Examine the investigation timeline, supporting evidence, and pull-request diff. Switch to the **engineer** role to approve the pull request, then to the **requester** role to validate closure.
+3. Select **Scenario 3** and examine the classification history from defect to configuration and compliance.
+4. Select **Scenario 4**. Acting as a stakeholder, enter the two conflicting requirements in the conversation, observe that approval is blocked, resolve the conflict by selecting "support both," and approve the revised PRD.
+5. Select **Scenario 5** and examine the failed test step and subsequent hypothesis revision.
+6. Examine the audit log and execute "Run follow-ups." Refer to the results in `eval/RESULTS.md`.
 
-See `docs/DEMO_SCRIPT.md` for the recordable video script.
+See `docs/DEMO_SCRIPT.md` for the script for a recorded demonstration.
 
-## Project layout
+## Repository Structure
 
-```
-server.py            stdlib HTTP server + JSON API
-agent/               conversation, classifier, investigator, tools, product,
-                     knowledge, rbac, llm, store (audit), service
-sandbox/             sample collections app (dashboard/dialer/whatsapp/reports)
-static/              vanilla JS/CSS single-page frontend
-tests/               unittest suites (sandbox + agent)
-eval/                evaluation framework + generated results + market set
-demo/                generated demo video/GIF/poster + generator
-agensi/              marketplace skill package (SKILL.md + references) + listing draft
-docs/                ARCHITECTURE, DECISION_LOG, LIMITATIONS, DEMO_SCRIPT
-data/                runtime SQLite DBs (gitignored, auto-created/seeded)
+```text
+server.py            Standard-library HTTP server and JSON API
+agent/               Conversation, classifier, investigator, tools, product,
+                     knowledge, RBAC, LLM integration, store (audit), service
+sandbox/             Sample collections application (dashboard, dialler,
+                     WhatsApp, and reports)
+static/              JavaScript and CSS single-page frontend without a framework
+tests/               Unit-test suites for the sandbox and agent
+
+eval/                Evaluation framework, generated results, and market set
+demo/                Generated demonstration video, GIF, poster, and generator
+agensi/              Marketplace skill package (SKILL.md and references) and listing draft
+docs/                ARCHITECTURE, DECISION_LOG, LIMITATIONS, and DEMO_SCRIPT
+data/                Runtime SQLite databases (excluded from version control;
+                     created and seeded automatically)
 ```
