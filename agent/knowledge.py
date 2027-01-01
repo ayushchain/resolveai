@@ -66,13 +66,74 @@ PRODUCT_DOCS = [
              "window and logs blocked attempts."},
 ]
 
-STOPWORDS = set("the a an is are was were to of in on for and or not we i it "
-                "this that with after before since from at by be been has have".split())
+STOPWORDS = set(
+    "the a an is are was were to of in on for and or not we i it "
+    "this that with after before since from at by be been has have "
+    # Filler / reporting verbs: who said it and how often carry no
+    # duplicate signal (recurrence is read from the raw text instead).
+    "very simply just again still once more same last time today "
+    "morning them they their our your his her its these those versus vs "
+    "saying say says said complaining reported reporting chasing asking "
+    # Hinglish function words.
+    "phir fir se hai hain rahe raha rahi bol bolte nahi nahin ko ka ki "
+    "ke me mein par bhi dobara wapas bahut bohot liye wala wali".split())
+
+
+def _stem(word):
+    """Light stemming so paraphrases (reminders/reminder, reaching/reach)
+    still match in duplicate detection."""
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    for suffix in ("ing", "ed", "es", "s"):
+        if len(word) > 4 and word.endswith(suffix):
+            return word[:-len(suffix)]
+    return word
+
+
+SYNONYMS = {
+    # Delivery paraphrases all mean the message did/didn't reach people
+    # (English + Hinglish: mila/aaya/gaya = received/came/went).
+    "landing": "reach", "land": "reach", "landed": "reach",
+    "arrived": "reach", "arrive": "reach", "arrives": "reach",
+    "arriving": "reach", "delivered": "reach", "delivering": "reach",
+    "delivery": "reach", "deliver": "reach", "receiving": "reach",
+    "received": "reach", "receive": "reach", "reaching": "reach",
+    "reached": "reach", "came": "reach", "come": "reach",
+    "comes": "reach", "mila": "reach", "mili": "reach",
+    "mile": "reach", "aaya": "reach", "aayi": "reach",
+    "aya": "reach", "gaya": "reach", "gayi": "reach",
+    # Who is affected: borrowers/clients are the customers here.
+    "borrower": "customer", "borrowers": "customer",
+    "client": "customer", "clients": "customer",
+    # Slowness paraphrases (English + Hinglish der/lagti).
+    "der": "slow", "late": "slow", "delay": "slow", "delayed": "slow",
+    "slowly": "slow", "wait": "slow", "waiting": "slow",
+    "waits": "slow", "ages": "slow", "forever": "slow",
+    "idle": "slow", "lagti": "slow", "lagta": "slow",
+    "slowness": "slow", "slowdown": "slow", "lagging": "slow",
+    "lag": "slow", "lags": "slow",
+    "hone": "connect", "connecting": "connect", "connected": "connect",
+    "connects": "connect", "connection": "connect",
+    # Message / export / reconciliation paraphrases.
+    "msg": "message", "sms": "message",
+    "exported": "export", "exporting": "export",
+    "accounting": "tally", "reconciliation": "tally",
+    "reconcile": "tally", "tallying": "tally",
+    "mismatch": "match", "mismatched": "match", "antar": "match",
+    "failure": "fail", "failing": "fail", "failed": "fail",
+    "fails": "fail",
+}
 
 
 def tokens(text):
-    return [t for t in re.findall(r"[a-z0-9]+", text.lower())
-            if t not in STOPWORDS and len(t) > 2]
+    # Synonym lookup BEFORE stemming too: "arrived" stems to "arriv",
+    # which would never match the "arrived" synonym key.
+    out = []
+    for t in re.findall(r"[a-z0-9]+", text.lower()):
+        if t in STOPWORDS or len(t) <= 2:
+            continue
+        out.append(SYNONYMS.get(t, SYNONYMS.get(_stem(t), _stem(t))))
+    return out
 
 
 def _tfidf_vectors(docs):
@@ -109,11 +170,22 @@ def find_duplicates(text, extra_docs=None, threshold=0.45):
     if extra_docs:
         corpus.extend(extra_docs)
     vectors = _tfidf_vectors([text] + [c["text"] for c in corpus])
+    query_terms = set(tokens(text))
     scored = []
     for doc, vec in zip(corpus, vectors[1:]):
-        score = cosine(vectors[0], vec)
+        cos = cosine(vectors[0], vec)
+        doc_terms = set(tokens(doc["text"]))
+        overlap = len(query_terms & doc_terms)
+        # Containment: what fraction of the shorter report's content
+        # terms appear in the other. TF-IDF cosine alone dilutes short
+        # paraphrases ("WhatsApp reminder nahi mila") with unique words;
+        # containment keeps them recognisable as the same issue.
+        containment = (overlap / min(len(query_terms), len(doc_terms))
+                       if query_terms and doc_terms else 0.0)
+        score = max(cos, containment)
         if score >= threshold:
-            scored.append(dict(doc, similarity=round(score, 3)))
+            scored.append(dict(doc, similarity=round(score, 3),
+                               overlap=overlap))
     return sorted(scored, key=lambda d: -d["similarity"])
 
 

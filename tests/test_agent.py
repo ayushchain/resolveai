@@ -162,3 +162,383 @@ class NaturalAnswerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClassifierRegressionTest(AgentTestBase):
+    """Regressions found by the 2027-01-01 extended eval set."""
+
+    def test_strong_defect_signals_override_duplicate_prior(self):
+        result = classifier.classify(
+            "The dialer is very slow, calls connect after long wait")
+        self.assertEqual(result["class"], "bug")
+        self.assertTrue(result["duplicates"])  # still surfaced as evidence
+
+    def test_access_blocked_for_role_is_config(self):
+        result = classifier.classify(
+            "Access to the billing page is blocked for my role")
+        self.assertEqual(result["class"], "config_operational")
+
+    def test_slowly_is_a_bug_signal(self):
+        result = classifier.classify("The dialer connects calls very slowly")
+        self.assertEqual(result["class"], "bug")
+
+    def test_market_style_phrasing(self):
+        # General signals added after the 170-case market-style eval
+        # (eval/market_cases.py) exposed these phrasing gaps.
+        cases = [
+            ("We would like integration with Slack for alerts", "feature"),
+            ("Can we get a public API for order tracking", "feature"),
+            ("Speed up the dashboard loading", "enhancement"),
+            ("Better error messages when payment fails", "enhancement"),
+            ("Increase the daily message limit for the support team",
+             "config_operational"),
+            ("Disable email alerts for the night shift team",
+             "config_operational"),
+            ("Call recordings are silent for half the agents", "bug"),
+            ("The export file is empty even though data exists", "bug"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_hinglish_and_desire_phrasing(self):
+        cases = [
+            ("Humein bill WhatsApp par bhejne ka option chahiye", "feature"),
+            ("Parents want a monthly attendance summary", "feature"),
+            ("Naye agent ko report download ka access mat do",
+             "config_operational"),
+            ("The billing screen is cluttered and hard to read",
+             "enhancement"),
+            ("WhatsApp reminder phir nahi mila customer ko", "duplicate"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_subtle_friction_and_admin_imperatives(self):
+        # General patterns added after the first untouched set scored
+        # 44/56 (enhancement recall 0.33): present-tense friction is an
+        # enhancement, imperative admin operations are config.
+        cases = [
+            ("Grievance form asks ward number citizens rarely know",
+             "enhancement"),
+            ("Search results bury today's news under week-old stories",
+             "enhancement"),
+            ("App me font bahut chhota hai, budhe log padh nahi pate",
+             "enhancement"),
+            ("Daily progress report mixes all towers into one number",
+             "enhancement"),
+            ("Update the ward officer mapping after delimitation",
+             "config_operational"),
+            ("Block registrations on the annual maintenance day",
+             "config_operational"),
+            ("Cap the daily grievance assignment per ward officer",
+             "config_operational"),
+            ("Build a loyalty points system for repeat customers",
+             "feature"),
+            ("Filters reset every time we open the page", "bug"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_administered_parameters_are_config(self):
+        # General patterns added after untouched2 config recall was
+        # 0.80: rates/fees/quotas are administered parameters, zone/
+        # shift allocation and intake blocking are operational acts.
+        cases = [
+            ("Update the harbour auction commission rate from next month",
+             "config_operational"),
+            ("Revise the late fee for the coming term",
+             "config_operational"),
+            ("Assign fishing harbour zones to the new inspectors",
+             "config_operational"),
+            ("Block exam form submissions after the late-fee date",
+             "config_operational"),
+            ("Commission rate badal do next month se",
+             "config_operational"),
+            ("Payment page crashes with an error on submit", "bug"),
+            ("We need an option to download reports", "feature"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_layout_and_presentation_friction_is_enhancement(self):
+        # General patterns added after untouched3 enhancement recall
+        # was 0.75: ordering/layout/visual friction in a working
+        # screen is an enhancement; desire phrasing stays feature.
+        cases = [
+            ("Harbour auction screen crowds boat names and weights "
+             "together", "enhancement"),
+            ("Prescription form asks the doctor name before the medicine",
+             "enhancement"),
+            ("Route sheet prints society names in very light grey",
+             "enhancement"),
+            ("App me hall ki photos bahut chhoti dikhti hain",
+             "enhancement"),
+            ("Invoice warning is barely visible at the bottom",
+             "enhancement"),
+            ("Students want reminders a day before every deadline",
+             "feature"),
+            ("Payment page crashes with an error on submit", "bug"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_duplicate_paraphrase_and_precision_guard(self):
+        # Duplicate-focused fixes after untouched4 duplicate recall was
+        # 0.80: synonym lookup before stemming, containment overlap,
+        # Hinglish recurrence. Precision guard: a fresh bug that merely
+        # resembles a past issue (no recurrence) stays a bug.
+        cases = [
+            ("Borrowers again saying WhatsApp reminder never reached "
+             "them", "duplicate"),
+            ("Customer phir bol rahe hain WhatsApp message nahi mila",
+             "duplicate"),
+            ("Outbound dialer connecting late yet again", "duplicate"),
+            ("Finance team wants daily collections exported for tally "
+             "reconciliation", "duplicate"),
+            ("The dialer connects calls very slowly", "bug"),
+            ("Collection numbers are not matching the manual total",
+             "bug"),
+            ("Library members want due-date reminders on WhatsApp",
+             "feature"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_comprehensive_final_pass_families(self):
+        # One deep final pass after untouched5 config recall was
+        # 0.75: allocation/hours/administered-value/only-role config,
+        # plus defect/feature/enhancement families found by auditing
+        # every category's misses across all sets.
+        cases = [
+            ("Assign marina berths to the visiting yachts",
+             "config_operational"),
+            ("Extend the visitor entry hours during the festival",
+             "config_operational"),
+            ("Set the annual pass price for senior citizens",
+             "config_operational"),
+            ("Only museum curators should be able to edit exhibits",
+             "config_operational"),
+            ("Deactivate the former volunteer accounts",
+             "config_operational"),
+            ("Surgery schedule double-books the operation theatre",
+             "bug"),
+            ("Guest checkout demands an account even for one-time "
+             "orders", "bug"),
+            ("Edited photos download in low resolution despite "
+             "payment", "bug"),
+            ("Clinic needs a grooming appointment calendar",
+             "feature"),
+            ("There is no way to pause an enrolment", "feature"),
+            ("Menu board lists prices in paise instead of rupees",
+             "enhancement"),
+            ("Add fingerprint login to the agent app", "feature"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_people_need_and_ask_for_are_feature(self):
+        # People-subject need/ask-for is a capability request; a form
+        # asking the user for data is friction; need approval/updating
+        # stays config.
+        cases = [
+            ("League bowlers need handicap tracking across seasons",
+             "feature"),
+            ("Visitors ask for telescope time for photography",
+             "feature"),
+            ("Members need guest passes in the app", "feature"),
+            ("Wish there was an offline mode for field staff",
+             "feature"),
+            ("Let customers reschedule without calling support",
+             "feature"),
+            ("Checkout form asks for address before showing charges",
+             "enhancement"),
+            ("The holiday list needs updating for this year",
+             "config_operational"),
+            ("Payments above five lakh need director approval",
+             "config_operational"),
+            ("Form submits without the instructor signature", "bug"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_miss_families_from_untouched7(self):
+        # General families behind the 9 untouched7 misses: system
+        # looping/double-selling is a defect, capability questions
+        # are features, disorderly presentation is enhancement,
+        # reschedule/rotate imperatives are config, explicit
+        # same-issue language is duplicate. Guards: user re-entering
+        # data stays enhancement, asking to reschedule stays feature,
+        # fresh slow dialer stays bug.
+        cases = [
+            ("Cinema projector repeats the same trailer four times "
+             "before the film", "bug"),
+            ("Hostel booking page allots the same bed to two guests",
+             "bug"),
+            ("Can the bakery send order-ready alerts to customers",
+             "feature"),
+            ("Could we export the member list every month", "feature"),
+            ("Aquarium ticket page lists shows in a random order",
+             "enhancement"),
+            ("Print queue screen hides urgent jobs at the very end",
+             "enhancement"),
+            ("Reschedule the planetarium evening show for the "
+             "festival day", "config_operational"),
+            ("Rotate drum instructors across the weekend batches",
+             "config_operational"),
+            ("Print the licence number on every invoice",
+             "config_operational"),
+            ("Same dialer slowness reported again by the team",
+             "duplicate"),
+            ("Same dashboard total mismatch as last week",
+             "duplicate"),
+            ("Form makes members type the same address twice",
+             "enhancement"),
+            ("Customers keep asking to reschedule without calling",
+             "feature"),
+            ("The dialer connects calls very slowly", "bug"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_bug_boundary_families_from_untouched8(self):
+        # Bug-boundary families behind untouched8 bug recall 0.92:
+        # confirming overlapping bookings, stale records still
+        # shown, action past a deadline/cancellation boundary are
+        # defects. Guards: UI overlap stays enhancement, imperative
+        # block/extend stays config, wanting a cancelled list stays
+        # feature.
+        cases = [
+            ("Practice room booking confirms overlapping sessions",
+             "bug"),
+            ("Class roster shows a student who withdrew last month",
+             "bug"),
+            ("Festival registration accepts entries after the "
+             "closing date", "bug"),
+            ("Gym still charges members after cancellation", "bug"),
+            ("Labels overlap on the small screen", "enhancement"),
+            ("Block bookings during the maintenance week",
+             "config_operational"),
+            ("Extend the registration deadline by two days",
+             "config_operational"),
+            ("Customers want a list of cancelled orders", "feature"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_boundary_families_from_untouched9(self):
+        # Untouched9 misses, generalised: overlapping use of one
+        # physical resource and a stuck reading are defects; let
+        # <people> <capability> is a feature; too dim to read is
+        # friction; minimum age is administered policy. Guards:
+        # UI overlap and repeated totals stay enhancement.
+        cases = [
+            ("Kiln schedule allows overlapping firings in one "
+             "chamber", "bug"),
+            ("Furnace display repeats the same reading all day",
+             "bug"),
+            ("Let fencing students book piste time without calling",
+             "feature"),
+            ("Queue display is too dim to read", "enhancement"),
+            ("Set the minimum age for pointe classes",
+             "config_operational"),
+            ("Labels overlap each other on the booking screen",
+             "enhancement"),
+            ("Report repeats the total on every row", "enhancement"),
+            ("Make the phone field mandatory at signup",
+             "config_operational"),
+            ("OTP nahi aata customers ko login par", "bug"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_boundary_families_from_untouched10(self):
+        # Untouched10 misses (enhancement recall 0.89), generalised:
+        # a display repeating the same score all evening is stuck
+        # (bug); people asking to try/do and "should offer" are
+        # capability requests (feature); hides-at-the-end, a form
+        # asking every visit, per-unit price presentation and
+        # truncation on small screens are friction (enhancement);
+        # move-to-slot and block-during-maintenance imperatives are
+        # config. Guards: truncated printed label stays bug, repeated
+        # totals stay enhancement, move-to-top stays enhancement,
+        # form-asks-before stays enhancement.
+        cases = [
+            ("Pool temperature display repeats the same temperature "
+             "all afternoon", "bug"),
+            ("Members cannot download their own invoices", "bug"),
+            ("Customer address is truncated on the shipping label",
+             "bug"),
+            ("Members ask to preview new arrivals before the sale",
+             "feature"),
+            ("The cafe should provide oat milk for regulars",
+             "feature"),
+            ("Timetable hides Sunday classes at the very bottom",
+             "enhancement"),
+            ("Kiosk asks for phone number every single visit",
+             "enhancement"),
+            ("Room rates are listed per night instead of per week",
+             "enhancement"),
+            ("Course titles are truncated in the list view",
+             "enhancement"),
+            ("Move yoga batches to the evening slot",
+             "config_operational"),
+            ("Suspend ticket sales during the stadium renovation",
+             "config_operational"),
+            ("Report repeats the total on every row", "enhancement"),
+            ("Move the search box to the top of the page",
+             "enhancement"),
+            ("Checkout form asks for address before showing charges",
+             "enhancement"),
+            ("Dialer slowness is back again this week", "duplicate"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_people_ask_to_any_capability_verb_is_feature(self):
+        cases = [
+            ("Farmers ask to sell produce through the app", "feature"),
+            ("Visitors ask to ride in the front cabin", "feature"),
+            ("Clients ask to freeze flowers in resin blocks", "feature"),
+            ("Members ask to subscribe to monthly boxes", "feature"),
+            ("Students ask to buy materials at the workshop", "feature"),
+            ("Customers ask to fix the broken payment page", "bug"),
+            ("Timetable lists weekend runs below weekday ones",
+             "enhancement"),
+            ("Prices are shown per dive instead of per day",
+             "enhancement"),
+            ("Slab prices listed per square foot instead of per slab",
+             "enhancement"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(classifier.classify(text)["class"], expected,
+                             text)
+
+    def test_explanation_names_signals_and_runner_up(self):
+        result = classifier.classify(
+            "The collection dashboard is showing incorrect numbers")
+        self.assertIn("Signals:", result["explanation"])
+        self.assertGreater(result["confidence"], 0.5)
+
+
+class AuditChainTest(AgentTestBase):
+    def test_chain_verifies_and_detects_tampering(self):
+        issue_id = self.store.create_issue("audit test", "tester")
+        self.store.audit(issue_id, "agent", "classified", "bug")
+        self.store.audit(issue_id, "agent", "investigated", "evidence")
+        self.assertTrue(self.store.verify_audit_chain())
+        self.store.conn.execute(
+            "UPDATE audit SET detail='tampered' WHERE action='classified'")
+        self.store.conn.commit()
+        self.assertFalse(self.store.verify_audit_chain())

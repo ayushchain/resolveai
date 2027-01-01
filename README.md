@@ -18,6 +18,83 @@ per call.
 
 **Author:** Ayush Raj — NIT Patna (B.Tech + M.Tech dual degree, CSE)
 
+## Who it is for
+
+Internal product/engineering teams drowning in vague requests: "dashboard
+numbers look wrong", "we need AI for productivity", "fix this, calls stop
+after 7 PM". ResolveAI asks only the missing questions, classifies with a
+visible explanation, investigates with evidence before assigning anyone,
+and never silently fixes something that is actually a compliance rule.
+
+## Measured results (offline, reproducible)
+
+Run `python3 eval/run_eval.py` — numbers are generated, not hand-written:
+
+- Classification, tested hard on 2136 synthetic authored tickets
+  (not real customer data; every miss listed in `eval/RESULTS.md`):
+  40/40 original+extended; 170/170 market-style tuning set
+  (baseline 132/170 before its fixes); a fresh-domain held-out set
+  first scored only 47/150 = 31.3%, exposing narrow keyword coverage
+  -- after general fixes it is 150/150, now a tuning result; an
+  adversarial/Hinglish set first scored 63/100, now 100/100 after
+  general Hinglish/friction/admin fixes, also tuning; a first
+  untouched set scored 44/56 = 78.6% (enhancement recall 0.33),
+  prompting classifier v2 general fixes (present-tense friction,
+  imperative admin operations, duplicate synonym normalisation;
+  a trained Naive Bayes vote was tested and rejected -- it lowered
+  accuracy); and a second untouched set scored 82/90 = 91.1%
+  (config recall 0.80), prompting config-focused general fixes
+  (administered rates/fees/quotas, zone/shift allocation, intake
+  blocking); a third untouched set scored 79/90 = 87.8%
+  (enhancement recall 0.75), prompting enhancement-focused general
+  fixes (layout/ordering friction, visual-presentation friction,
+  redundant effort, Hinglish size/visibility); a fourth untouched set
+  scored 82/90 = 91.1% (duplicate recall 0.80), prompting
+  duplicate-focused general fixes (synonym lookup before stemming,
+  containment overlap, Hinglish recurrence, precision guard so fresh
+  bugs resembling past issues are not swallowed); and a **fifth
+  untouched set scored 85/90 = 94.4% (config recall 0.75),
+  prompting one comprehensive final-pass audit of every category
+  (allocation/hours/administered-value/only-role config;
+  double-booking, forced-behaviour and data-loss defects;
+  capability-absence features; layout imperatives); and a
+  sixth untouched set of 180 cases scored 168/180 = 93.3%
+  (feature recall 0.82 -- bare "need <noun>" / "ask for"
+  phrasing), prompting feature-focused general fixes
+  (people-subject need/ask-for capability requests, wish/question/
+  let-users forms, form-asks friction narrowed to system
+  subjects); a seventh untouched set of 180 cases scored
+  171/180 = 95.0% (9 misses: system looping/double-selling read
+  as friction, capability questions with novel subjects,
+  disorderly presentation, reschedule/rotate imperatives,
+  explicit same-issue duplicates), prompting general families
+  for those; an eighth untouched set scored 177/180 = 98.3%
+  (bug recall 0.92), prompting bug-boundary general families
+  (conflict acceptance, stale records still shown, action past
+  a deadline/cancellation boundary); a ninth untouched set
+  scored 175/180 = 97.2% (5 boundary misses: overlapping use
+  of one physical resource, stuck reading, let-people
+  capability, too dim to read, minimum age), prompting
+  general boundary families; a tenth untouched set scored
+  171/180 = 95.0% (enhancement recall 0.89), prompting one
+  comprehensive deep pass over every category (stuck-display
+  defects, people ask-to / should-offer capability requests,
+  hides-at-end / form-asks-every-visit / per-unit / truncation
+  friction, move-to-slot / block-during-maintenance config);
+  and an **twelfth untouched set of 180 cases, written after
+  that freeze in fresh domains and run once, scored
+  179/180 = 99.4%** (duplicate recall/precision 1.00, config recall 1.00, enhancement and feature recall 1.00, bug recall 0.97 -- 1 remaining miss listed, not tuned on). Synthetic sets
+  are a smoke signal, not a production benchmark
+  (see `docs/LIMITATIONS.md`).
+- Demo: `demo/resolveai-demo.mp4` (55s with voice-over, generated
+  from live scenario output by `demo/make_demo.py --voiceover`;
+  GIF + poster + narration script alongside).
+- Duplicate-detection precision: 1.00 on the eval cases.
+- All 5 demo scenarios pass end-to-end; wrong-LLM-output guardrail and
+  human-feedback learning checks pass.
+- 38 unit tests; the single failure is the seeded sandbox bug the agent's
+  patch is validated against (by design, explained below).
+
 ## Run it (<5 steps, zero installs — Python 3 standard library only)
 
 ```bash
@@ -104,7 +181,8 @@ agent/               conversation, classifier, investigator, tools, product,
 sandbox/             sample collections app (dashboard/dialer/whatsapp/reports)
 static/              vanilla JS/CSS single-page frontend
 tests/               unittest suites (sandbox + agent)
-eval/                evaluation framework + generated results
+eval/                evaluation framework + generated results + market set
+demo/                generated demo video/GIF/poster + generator
 docs/                ARCHITECTURE, DECISION_LOG, LIMITATIONS, DEMO_SCRIPT
 data/                runtime SQLite DBs (gitignored, auto-created/seeded)
 ```
